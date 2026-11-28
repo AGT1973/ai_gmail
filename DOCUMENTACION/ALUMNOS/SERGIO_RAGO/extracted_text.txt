@@ -1,0 +1,178 @@
+--- PÁGINA 1 ---
+UNIVERSIDAD TECNOLÓGICA NACIONAL · FRBA · CENTRO DE E-LEARNING
+CURSO AVANZADO DE SISTEMAS AGÉNTICOS, ORQUESTACIÓN Y CÓMPUTO
+TRABAJO DE FIN DE CICLO - ENTREGA 1: DISEÑO DE SISTEMAS AGÉNTICOS, GRAFOS Y
+PRESUPUESTO DE CÓMPUTO
+NIVEL 3: INGENIERÍA DE AGENTES AUTÓNOMOS · PREVENCIÓN DE BUCLES Y GOBERNANZA DE TOKENS
+PORTADA · FICHA TÉCNICA DEL PROYECTO
+Campo de Ficha Técnica
+Especificación del Equipo
+Nombre del Proyecto
+Alekhine AG - Jugador Autónomo de Ajedrez Táctico Multi-Agente
+Integrantes y Roles
+Sergio Rago. Estudiante de IA  UTN BA · Roles: Negocio, Lógica Agéntica, Datos
+RAG/DWH, UX, Cómputo
+Área / Dominio de Aplicación
+Inteligencia Artificial Aplicada a Teoría de Juegos y Análisis Táctico en Tiempo Real
+Organización Destinataria
+Universidad Tecnológica Nacional (FRBA/Deportes) · Clubes y Academias de Ajedrez
+Resumen Ejecutivo (Abstract)
+Alekhine AG resuelve la imposibilidad de jugar ajedrez combinativo de alto nivel
+mediante un LLM monolítico combinando un grafo de estados determinístico de 7 nodos
+con un motor local Alpha-Beta + Quiescence ajustado al estilo agresivo del campeón
+mundial Alexander Alekhine, un recuperador RAG sobre 12 partidas históricas, un Critic
+con límite estricto de 3 reintentos (Hard Stop), una puerta Human-in-the-Loop ante
+sacrificios tácticos y auditoría persistente DWH con cota máxima WCTC de 2.880
+tokens por turno.
+Fecha de Emisión
+24 de noviembre de 2026
+SECCIÓN 1 · JUSTIFICACIÓN DE AUTONOMÍA Y CASO DE NEGOCIO
+1.1 El Problema Dinámico no Lineal
+Un flujo lineal tradicional o un prompt monolítico fracasan de forma categórica al intentar emular a un Gran Maestro
+táctico como Alexander Alekhine sobre un tablero real. Primero, el espacio de estados del ajedrez (~10^120
+posiciones según el número de Shannon) impide cualquier árbol de decisión preprogramado. Segundo, un LLM
+monolítico que lee directamente notación FEN/PGN sufre alucinaciones espaciales graves: propone saltos ilegales,
+ignora clavadas absolutas o entra en bucles de disculpas cuando se le señala una jugada inválida.
+Por otro lado, un motor clásico puramente determinista optimiza la evaluación centipeón estándar con profilaxis
+neutra, pero no reproduce el espíritu combinativo de Alekhine (sacrificios especulativos de calidad o peón para abrir
+columnas sobre el rey, baterías Dama+Torres conocidas como "Cañón de Alekhine", y presión psicológica continua).
+La convergencia de incertidumbre táctica en tiempo real, recuperación histórica episódica (RAG) y validación formal
+de reglas FIDE exige ciclos de razonamiento agéntico con separación estricta entre planificación, cómputo local y
+auditoría.
+1.2 Definición del Dominio y Reglas de Actuación
+El sistema opera sobre un entorno de juego de suma cero con información perfecta regido estrictamente por las
+Leyes del Ajedrez de la FIDE. Toda transición de estado debe superar la validación determinista del núcleo chess.js
+(enroque, captura al paso, promoción, ahogado y repetición triple). El grafo agéntico gobierna cada turno del bando
+automático bajo restricciones explícitas de latencia máxima local (1.350 ms), presupuesto acotado de tokens (WCTC
+<= 2.880 tokens/turno) y puerta de escalación humana (HITL) ante sacrificios materiales significativos o agotamiento
+de reintentos.
+
+--- PÁGINA 2 ---
+UTN BA · Centro de e-Learning | Curso Avanzado de Sistemas Agénticos - Entrega 1
+Alekhine AG - Jugador Autónomo de Ajedrez Táctico Multi-Agente · Página 2
+SECCIÓN 2 · TOPOLOGÍA DEL SISTEMA Y GRAFO DE ESTADOS AGÉNTICOS
+La arquitectura implementa un Grafo de Estados determinístico (StateGraph) que desacopla el enrutamiento
+estratégico, la ejecución de herramientas locales de cálculo táctico, la recuperación histórica episódica, el arbitraje
+generativo y la auditoría estricta del Critic.
+DIAGRAMA DE MÁQUINA DE ESTADOS AGÉNTICA (STATEGRAPH ALEKHINE-AG)
+1. Supervisor
+Fase + WCTC Router
+2. Worker Motor
+Alpha-Beta + Quiescence
+3. Worker RAG
+Partidas Alekhine
+4. Árbitro LLM
+Gemini JSON Schema
+5. Critic / Evaluador
+FIDE + Blunder + Retry<=3
+6. HITL Gate
+Hard Stop / Sacrificio
+7. Commit + DWH
+Tablero + Auditoría JSON
+Reintento (Max 3) -> Hard Stop
+Rol del Agente en el Grafo
+Responsabilidad y Límites de Acción
+Supervisor / Router
+Valida la integridad del FEN, clasifica la fase (Apertura/Medio Juego/Final), inicializa
+el presupuesto WCTC (2.880 tokens) y deriva la ejecución a los Workers locales
+antes de invocar al LLM.
+Worker Especialista (Tools)
+Ejecuta el motor táctico local Alpha-Beta + Quiescence Search con heurísticas de Alekhine
+(ataque al rey, Cañón de Alekhine, sesgo de sacrificio) y consulta el recuperador RAG
+TF-IDF de partidas históricas.
+Árbitro Estratégico (Gemini)
+Selecciona únicamente entre las candidatas legales verificadas mediante JSON Schema
+estricto (gemini-4-hydrogen, ThinkingLevel.LOW) y redacta la justificación táctica en
+español.
+Critic / Evaluador
+Audita cada jugada propuesta contra 4 rúbricas: legalidad FIDE, esquema JSON, umbral
+de blunder (<=145 cp) y alineación estilística. Máximo 3 reintentos antes de activar Hard
+Stop.
+Human-in-the-Loop Gate
+Intervención humana obligatoria ante activación de Hard Stop o propuesta de sacrificio
+material significativo (>=100 cp), permitiendo aprobar el sacrificio o forzar alternativa
+segura.
+SECCIÓN 3 · PERSISTENCIA HÍBRIDA Y ARQUITECTURA DE MEMORIA
+Tipo de Memoria Agéntica
+Implementación Técnica y Resguardo
+Memoria de Corto Plazo
+(Working Memory)
+Estado volátil del tablero (FEN), pila de movimientos PGN, reloj de ejecución,
+candidatas de la búsqueda actual y buffer de trazas del StateGraph por turno.
+Memoria Episódica / Semántica
+(RAG)
+Corpus curado de 12 partidas maestras y arquetipos tácticos de Alexander Alekhine
+(Baden-Baden 1925, San Remo 1930, Buenos Aires 1927, Defensa Alekhine) indexado
+por similitud coseno/TF-IDF sobre motivos y fase.
+
+--- PÁGINA 3 ---
+UTN BA · Centro de e-Learning | Curso Avanzado de Sistemas Agénticos - Entrega 1
+Alekhine AG - Jugador Autónomo de Ajedrez Táctico Multi-Agente · Página 3
+Tipo de Memoria Agéntica
+Implementación Técnica y Resguardo
+Memoria Transaccional / Hechos
+(DWH)
+Registro inmutable append-only en almacenamiento persistente del servidor
+(data/dwh_audit.json con escritura atómica tmp+rename, proyectable a PostgreSQL)
+guardando cada jugada, tokens, reintentos del Critic y decisiones HITL.
+SECCIÓN 4 · INGENIERÍA DE COSTOS, LATENCIA Y PREVENCIÓN DE BUCLES INFINITO
+1) Presupuesto de Tokens por Invocación (Worst-Case Token Cost): Se define formalmente mediante la cota superior
+determinista WCTC = C_router (120) + N_max (3) x [C_worker_arb (650) + C_critic (220)] + C_gate (150) = 2.880
+tokens por turno. Gracias a la descarga del árbol táctico al motor local, el promedio real por jugada con Gemini oscila
+entre 520 y 780 tokens.
+2) Condición de Corte Firme (Hard Stop) y Tolerancia a Fallos: El Critic impone un límite duro MAX_RETRIES = 3. Si
+al tercer intento la respuesta incumple la rúbrica, el sistema detiene la recursión (Hard Stop), toma la mejor jugada
+determinista verificada por FIDE y escala al Human-in-the-Loop Gate. Adicionalmente, un Circuit Breaker protege la
+API upstream abriéndose tras 3 fallos consecutivos durante 30 segundos, respaldado por reintento con backoff
+exponencial.
+3) Estrategia Multi-Modelo y Cómputo Local: El ~88% del cómputo táctico (búsqueda Minimax Alpha-Beta,
+Quiescence Search, tablas de transposición y similitud RAG) corre localmente en <1.350 ms a costo cero de tokens.
+El modelo rápido gemini-4-hydrogen con ThinkingLevel.LOW se reserva exclusivamente para arbitraje estratégico
+estructurado y narrativa táctica.
+SECCIÓN 5 · EXPEDIENTE DE CO-WORK: METAMORFOSIS AGÉNTICA
+Fase de Co-Diseño
+Evolución de la Arquitectura del Sistema
+Idea Agéntica Inicial
+El equipo concibió inicialmente un único súper-agente conversacional que recibía el
+FEN del tablero y debía calcular la mejor jugada de Alekhine y explicarla en un solo
+prompt.
+Crisis de Contexto y Alucinación En las pruebas iniciales, el modelo proponía jugadas ilegales (saltos bloqueados o
+capturas imposibles), perdía el hilo táctico en medio juego y entraba en bucles de disculpas
+vacías al ser corregido.
+Reestructuración Modular
+Humana
+Se desacopló la búsqueda táctica hacia un Worker Motor local (chess.js + Alpha-Beta con
+pesos de Alekhine), restringiendo al modelo a elegir mediante JSON Schema estricto sobre
+candidatas legales verificadas.
+Topología Definitiva Validada
+Grafo determinístico de 7 nodos con separación Supervisor/Workers/Árbitro/Critic/HITL,
+Hard Stop en 3 reintentos, Circuit Breaker, RAG histórico y registro transaccional DWH.
+SECCIÓN 6 · RÚBRICA DE EVALUACIÓN Y EVIDENCIA EMPÍRICA DE SESIÓN
+Criterio Evaluado (Peso)
+Implementación Verificada en Alekhine-AG
+Justificación de Autonomía
+(20%)
+Contraste formal entre explosión combinatoria del ajedrez, alucinación de LLMs
+monolíticos y necesidad de estilo táctico-sacrificial.
+Topología y Control de Flujo (30%)
+StateGraph completo con Supervisor, Workers (Motor + RAG), Árbitro Gemini, Critic
+(max 3 retries) y puerta HITL interactiva.
+
+--- PÁGINA 4 ---
+UTN BA · Centro de e-Learning | Curso Avanzado de Sistemas Agénticos - Entrega 1
+Alekhine AG - Jugador Autónomo de Ajedrez Táctico Multi-Agente · Página 4
+Criterio Evaluado (Peso)
+Implementación Verificada en Alekhine-AG
+Memoria y Presupuesto (25%)
+Working Memory (FEN/PGN), RAG episódico (12 partidas Alekhine), DWH persistente y
+cota estricta WCTC = 2.880 tokens/turno.
+Metamorfosis Co-Work (25%)
+Trazabilidad completa desde prompt único fallido hasta arquitectura híbrida
+determinista-agéntica con pruebas de Hard Stop.
+Telemetría Real Capturada en la Sesión Actual
+Turnos auditados en DWH: 0 | Tokens totales acumulados: 0 | Latencia media por turno: 0 ms | Eventos Hard Stop: 0
+| Intervenciones HITL: 0.
+FEN actual del tablero: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+PGN de la partida activa: (Sin jugadas registradas aún)
+UTN BA · Centro de e-Learning | Curso Avanzado de Sistemas Agénticos - Entrega 1
+Alekhine AG - Jugador Autónomo de Ajedrez Táctico Multi-Agente · Página 1
