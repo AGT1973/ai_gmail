@@ -96,7 +96,7 @@ ID & Claim Scope and Boundary & Formal Proof / Empirical Evidence & Section \\
 
 Before formalizing the predicates, consider an intuitive analogy: if a sender speaks Japanese and a receiver expects English, a lossless audio channel may transmit every waveform sample with zero bit errors, yet a $90^\circ$ mismatch in coordinate bases (dictionaries) causes the receiver to decode completely wrong semantics. In such cases, falling back deterministically to a shared UTF-8 text channel preserves downstream accuracy, whereas blind vector injection degrades it.
 
-Table~\ref{tab:walkthrough} traces a $D=4096$-dimensional FP64 latent transfer ($32{,}768\,\mathrm{B}$) along both a **PASS path (same-model pair)** and a **REJECT-to-fallback path (unaligned heterogeneous pair)**. Measured values are labeled **[Measured]**, whereas illustrative configuration parameters are labeled **[Illustrative]**.
+Table~\ref{tab:walkthrough} traces a $D=4096$-dimensional FP64 latent transfer ($32{,}768\,\mathrm{B}$) along both a \textbf{PASS path (same-model pair)} and a \textbf{REJECT-to-fallback path (unaligned heterogeneous pair)}. Measured values are labeled \textbf{[Measured]}, whereas illustrative configuration parameters are labeled \textbf{[Illustrative]}.
 
 \begin{table}[htbp]
 \centering
@@ -122,7 +122,7 @@ Observed Outcome & \textbf{[Measured]} Transport $169.30\,\mu\mathrm{s}$; KV tok
 
 \subsection{Three-Level Admissibility Predicates and Non-Implication Theorem}
 
-We now formalize the three gating predicates traced in Section~\ref{sec:worked}. Throughout this paper, for any matrix $A \in \mathbb{R}^{k\times k}$, $\|A\|_\infty$ explicitly denotes the **entrywise max norm**, $\|A\|_\infty = \max_{1\le i,j \le k} |A_{ij}|$.
+We now formalize the three gating predicates traced in Section~\ref{sec:worked}. Throughout this paper, for any matrix $A \in \mathbb{R}^{k\times k}$, $\|A\|_\infty$ explicitly denotes the \textbf{entrywise max norm}, $\|A\|_\infty = \max_{1\le i,j \le k} |A_{ij}|$.
 
 \begin{definition}[Three-Level Admissibility Predicates]
 Given a transmitted matrix $X \in \mathbb{R}^{D \times k}$, a polar/QR retraction map $R: \mathbb{R}^{D\times k}_{\mathrm{full}} \to \mathrm{St}(k,D)$, a receiver decoding map $f_r: \mathrm{St}(k,D) \to \mathcal{Y}$, a target output $y_{\mathrm{intended}} \in \mathcal{Y}$, and tolerances $\varepsilon_{\mathrm{St}}, \varepsilon_{\mathrm{sem}} > 0$, define:
