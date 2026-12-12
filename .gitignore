@@ -73,3 +73,14 @@ OllamaSetup.exe
 *.lib
 *.pdb
 
+# Extended agent protocols (contains private/VIP emails, mirrors AGENTS.md)
+docs/PROTOCOLS_EXTENDED.md
+
+# LaTeX build artifacts & compiled submission bundles (track only .tex sources)
+*.aux
+*.out
+outbox_arxiv_hal/*
+!outbox_arxiv_hal/*/
+outbox_arxiv_hal/*/*
+!outbox_arxiv_hal/*/*.tex
+

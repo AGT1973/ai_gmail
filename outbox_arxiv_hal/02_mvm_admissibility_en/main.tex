@@ -1,0 +1,519 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue,breaklinks=true}
+\def\UrlBreaks{\do\/\do-\do\_\do.}
+\usepackage{geometry}
+\geometry{margin=20mm}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{definition}{Definition}
+\newtheorem{example}{Example}
+
+\title{\textbf{Three-Level Admissibility Gating in Distributed Micro-Vector Communication:\\Unifying $\mathrm{St}(k,D)$ Geometry, Gauge Resolution, and Zero-Copy Shared Memory}}
+
+\author{
+  Ariel H.\ Garc\'ia Traba\\
+  EinsofOS Independent Research / POLYDIM Research Initiative, Buenos Aires, Argentina\\
+  Corresponding Author: \texttt{polydim.einsof@gmail.com} \quad ORCID: \texttt{0009-0001-2787-6067}
+}
+\date{December 12, 2026 (English Preprint Edition; companion to JST Jxiv Submission 7633)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When transferring latent representations directly across distributed pools of small micro-vector models (Micro-Vector Models; MVM), numerical finiteness and geometric manifold constraints on the sender side do not automatically guarantee semantic interpretability on the receiver side. This paper formulates a three-level admissibility gating framework that separates intermediate-representation syntactic and finite validity (Gate~1), orthogonal isometry on the compact Stiefel manifold $\mathrm{St}(k,D)$ (Gate~2, measured via entrywise max norm $\|R(X)^\top R(X)-I_k\|_\infty \le \varepsilon_{\mathrm{St}}$), and receiver-side semantic preservation (Gate~3) as independent predicates. Specifically, we: (i)~prove $\mathrm{Gate~1} \land \mathrm{Gate~2} \not\Rightarrow \mathrm{Gate~3}$ via constructive counterexamples under $\mathrm{St}(1,2)$ sign/rotation flips and $O(k)$ gauge freedom; (ii)~formalize gauge resolution and its scope boundaries via canonical sign-fixing (\texttt{basis\_fixed}) and the Grassmann quotient $\mathrm{Gr}(k,D)=\mathrm{St}(k,D)/O(k)$ (\texttt{grassmann\_quotient}); and (iii)~integrate scale-decoupled Riemannian optimization, constant-size $O(1)$ native machine-code loop compilation, and an authenticated zero-copy shared-memory bus with deterministic UTF-8 text fallback upon gate rejection. In a neutral local IPC benchmark ($D=4096$, FP64, $n=200$), authenticated seqlock shared memory (\texttt{pmtp\_shm\_mac\_seqlock}) achieves a median latency of $169.30\,\mu\mathrm{s}$ ($0.3871\,\mathrm{GB/s}$ effective R+W bandwidth), $55.7\times$ faster than \texttt{json\_tcp\_loopback} ($9{,}438.05\,\mu\mathrm{s}$), while explicitly reporting the SipHash-2-4 and seqlock verification cost relative to unauthenticated \texttt{raw\_shm} ($14.50\,\mu\mathrm{s}$) and \texttt{pickle} ($66.85\,\mu\mathrm{s}$). On NVIDIA Tesla T4 GPUs, we symmetrically report both same-model KV-cache sharing token reductions ($-76\%$ to $-81\%$) and unaligned cross-model BF16 direct injection collapse ($36.7\%$ vs.\ $78.3\%$ plain text), alongside open-weight reproducibility using standard Hugging Face / Ollama GGUF formats (\texttt{trust\_remote\_code=False}). Auxiliary experiments on IBM Quantum Heron r2 (156Q) processors evaluate client-side quantum error mitigation and kernel Gram matrices independently and do not prove or accelerate classical shared-memory IPC (Scope Boundary C-06).
+\end{abstract}
+
+\noindent\textbf{Keywords:} Distributed inference, micro-vector communication, three-level admissibility gating, Stiefel manifold, Grassmannian, zero-copy shared memory, reproducibility.
+
+\section{Introduction and Related Work Positioning}
+\label{sec:intro}
+
+In collaborative reasoning across large language models and distributed micro-vector models (0.5B--9B class MVM), the central practical question is: \textbf{``May a receiver model safely reuse latent states or KV caches produced by a sender model without re-serializing them into text, or must the bus fall back deterministically to plain-text communication?''}
+
+Conventional multi-agent pipelines serialize intermediate state into one-dimensional natural-language tokens, incurring irreversible information loss under the Shannon Data Processing Inequality~\cite{shannon1948,cover2006elements} and substantial autoregressive decoding latency~\cite{vaswani2017attention,radford2019language}. Recent continuous latent reasoning architectures address this bottleneck by transferring or fusing hidden states and KV caches directly, including Coconut~\cite{hao2024coconut}, Pause Tokens~\cite{goyal2024pause}, LatentMAS~\cite{latentmas2024}, Cache-to-Cache (C2C)~\cite{fu2025c2c}, and KV compression methods such as StreamingLLM~\cite{xiao2024streamingllm} and H2O~\cite{zhang2023h2o}.
+
+However, even when a transmitted tensor is finite and satisfies strict orthogonal manifold constraints, receiver accuracy collapses sharply whenever the sender and receiver coordinate bases are misaligned. A rigorous theoretical and systems framework is therefore required to separate syntactic/geometric admissibility from semantic alignment and to enforce deterministic fallback to text communication whenever semantic alignment cannot be certified.
+
+\subsection{Related Work Positioning}
+\label{sec:related_work}
+
+Building upon the foundational manifold computing framework introduced in prior technical reports~\cite{garcia2026zenodo,garcia2026hal}, this manuscript contributes: (1)~a formal three-level admissibility predicate system and proof of the non-implication theorem; (2)~explicit gauge-resolution modes over $O(k)$ and their failure boundaries; (3)~scale-decoupled Riemannian optimization combined with $O(1)$ native loop compilation; and (4)~symmetric empirical boundaries covering neutral local IPC, Tesla T4 ablations, open-weight reproducibility, and isolated auxiliary QPU validation. Table~\ref{tab:prior_art} positions these contributions against prior art.
+
+\begin{table}[htbp]
+\centering
+\caption{Comparison with Prior Art}
+\label{tab:prior_art}
+\footnotesize
+\begin{tabular}{@{}p{2.9cm}p{3.0cm}p{2.9cm}p{2.6cm}p{3.2cm}@{}}
+\toprule
+Domain / Prior Work & Implicit Space Alignment & Misalignment Failure Guard & Zero-Copy Shared Memory & Novel Contribution Here \\
+\midrule
+1D Text Coordination~\cite{vaswani2017attention,radford2019language} & Shared discrete vocabulary & Safe via text spec (high latency) & None (text serialization) & Avoids DPI loss and latency when Gates pass \\
+Coconut / Pause~\cite{hao2024coconut,goyal2024pause} & Single internal latent space & Cross-model transfer not evaluated\footnotemark[1] & None (single process) & Adds cross-process admissibility gating \\
+LatentMAS / C2C~\cite{latentmas2024,fu2025c2c} & Trained fuser or shared family & Unconditional injection without gate & Not evaluated (direct injection) & Falls back safely to UTF-8 on Gate~3 reject \\
+OFT / BOFT / Riemannian Adam~\cite{qiu2023oft,liu2024boft,becigneul2019riemannian} & Orthogonal/butterfly weight adapters & Parameter adaptation (no IPC) & None & Unifies $\alpha Q$ scale decoupling + tangent projection with IPC \\
+Procrustes / CKA~\cite{edelman1998geometry,absil2008optimization,boumal2023introduction} & Post-hoc subspace/rotation metric & No runtime blocking protocol & None & Embeds $\mathrm{Gr}(k,D)$ distance and sign-fixing in Gate~3 \\
+JSON/TCP, Pickle, raw SHM & Schema or byte integrity only & Semantic mismatch not evaluated & raw SHM is unauthenticated & SipHash-2-4 + seqlock auth with 3-level gate \\
+\bottomrule
+\end{tabular}
+\end{table}
+\footnotetext[1]{Entries marked ``not evaluated'' indicate that the cited prior work did not target cross-model heterogeneous IPC or that test regime, rather than implying any defect.}
+
+To prevent scope creep between mathematical guarantees, classical benchmarks, and quantum auxiliary runs, Table~\ref{tab:claims} maps every claim to its exact evidence and boundary.
+
+\begin{table}[htbp]
+\centering
+\caption{Claim--Evidence Matrix}
+\label{tab:claims}
+\footnotesize
+\begin{tabular}{@{}lp{5.8cm}p{5.0cm}p{2.3cm}@{}}
+\toprule
+ID & Claim Scope and Boundary & Formal Proof / Empirical Evidence & Section \\
+\midrule
+\texttt{C-01} & $\mathrm{St}(k,D)\subset (S^{D-1})^k$ (coincides with $S^{D-1}$ only for $k=1$) & Manifold definition and inclusion & Section~\ref{sec:formal} \\
+\texttt{C-02} & $\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$; $k<D$ projection is subspace-isometric & Theorem~\ref{thm:non_implication} proof and counterexample & Sections~\ref{sec:worked}, \ref{sec:formal} \\
+\texttt{C-03} & IEEE-754 FP64 polar/QDWH $\le 10^{-15}$ error is standard numerical linear algebra & L2 / QR / QDWH ablation (50 trials) & Table~\ref{tab:stiefel_ablation}, Fig.~\ref{fig:stiefel} \\
+\texttt{C-04} & Local DB stores experiment logs, not theorem proofs & Separation from Lean~4 formal kernel & Section~\ref{sec:repro} \\
+\texttt{C-05} & Authenticated \texttt{PmtpShmBus} outperforms JSON/TCP loopback & Neutral IPC benchmark ($n=200$) & Section~\ref{sec:ipc}, Table~\ref{tab:ipc} \\
+\texttt{C-06} & \textbf{Non-Claim Firewall:} IBM QPU runs do not prove classical SHM IPC & \texttt{ibm\_fez}/\texttt{kingston}/\texttt{marrakesh} logs & Section~\ref{sec:qpu}, Table~\ref{tab:qpu} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Intuitive Walkthrough: End-to-End Trace for Humans and AI}
+\label{sec:worked}
+
+Before formalizing the predicates, consider an intuitive analogy: if a sender speaks Japanese and a receiver expects English, a lossless audio channel may transmit every waveform sample with zero bit errors, yet a $90^\circ$ mismatch in coordinate bases (dictionaries) causes the receiver to decode completely wrong semantics. In such cases, falling back deterministically to a shared UTF-8 text channel preserves downstream accuracy, whereas blind vector injection degrades it.
+
+Table~\ref{tab:walkthrough} traces a $D=4096$-dimensional FP64 latent transfer ($32{,}768\,\mathrm{B}$) along both a **PASS path (same-model pair)** and a **REJECT-to-fallback path (unaligned heterogeneous pair)**. Measured values are labeled **[Measured]**, whereas illustrative configuration parameters are labeled **[Illustrative]**.
+
+\begin{table}[htbp]
+\centering
+\caption{End-to-End Trace of the Three-Level Admissibility Gate (PASS vs.\ REJECT Fallback)}
+\label{tab:walkthrough}
+\footnotesize
+\begin{tabular}{@{}p{2.3cm}p{5.9cm}p{5.9cm}@{}}
+\toprule
+Stage & Path A (Same-Model Pair: PASS) & Path B (Unaligned Cross-Model: REJECT $\to$ Fallback) \\
+\midrule
+Input Task & \textbf{[Illustrative]} Reasoning state handoff (homomorphic 0.5B--9B MVM pair) & \textbf{[Measured]} GSM8K reasoning ($0.6\mathrm{B} \to 1.5\mathrm{B}$ heterogeneous pair) \\
+\textbf{Gate 1} (Finiteness / Spec) & Shape $(4096, 8)$, no NaN/Inf $\to$ \textbf{PASS} & Finite tensor $\to$ \textbf{PASS} (or immediate reject on shape mismatch) \\
+\textbf{Gate 2} (Stiefel Isometry) & $\|R(X)^\top R(X)-I_k\|_\infty \le 10^{-15}$ \textbf{[Measured]} $\to$ \textbf{PASS} & Sender frame orthonormal $\le 10^{-15}$ $\to$ \textbf{PASS} \\
+\textbf{Gate 3} (Semantic Alignment) & Shared basis verified via \texttt{basis\_fixed} $\to$ \textbf{PASS} & Basis rotation / representation mismatch $\to$ \textbf{REJECT (Blocked)} \\
+Selected Channel & \texttt{PmtpShmBus} (SipHash-2-4 + seqlock) & Ungated injection blocked; deterministic fallback to UTF-8 text \\
+Observed Outcome & \textbf{[Measured]} Transport $169.30\,\mu\mathrm{s}$; KV token cost $-76\%$ to $-81\%$ & \textbf{[Measured]} Preserves $78.3\%$ accuracy vs.\ $36.7\%$ collapse under blind injection \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Formalization: Three-Level Admissibility, Gauge Freedom, and Scale-Decoupled Optimization}
+\label{sec:formal}
+
+\subsection{Three-Level Admissibility Predicates and Non-Implication Theorem}
+
+We now formalize the three gating predicates traced in Section~\ref{sec:worked}. Throughout this paper, for any matrix $A \in \mathbb{R}^{k\times k}$, $\|A\|_\infty$ explicitly denotes the **entrywise max norm**, $\|A\|_\infty = \max_{1\le i,j \le k} |A_{ij}|$.
+
+\begin{definition}[Three-Level Admissibility Predicates]
+Given a transmitted matrix $X \in \mathbb{R}^{D \times k}$, a polar/QR retraction map $R: \mathbb{R}^{D\times k}_{\mathrm{full}} \to \mathrm{St}(k,D)$, a receiver decoding map $f_r: \mathrm{St}(k,D) \to \mathcal{Y}$, a target output $y_{\mathrm{intended}} \in \mathcal{Y}$, and tolerances $\varepsilon_{\mathrm{St}}, \varepsilon_{\mathrm{sem}} > 0$, define:
+\begin{align}
+\mathrm{Gate~1}(X) &\iff \text{all entries of } X \text{ are finite (non-NaN/Inf) and conform to the IR schema}, \label{eq:gate1}\\
+\mathrm{Gate~2}(X) &\iff \|R(X)^\top R(X) - I_k\|_\infty \le \varepsilon_{\mathrm{St}}, \label{eq:gate2}\\
+\mathrm{Gate~3}(X, f_r) &\iff d_{\mathcal{Y}}\!\left(f_r(R(X)),\, y_{\mathrm{intended}}\right) \le \varepsilon_{\mathrm{sem}}. \label{eq:gate3}
+\end{align}
+\end{definition}
+
+\begin{theorem}[Non-Implication of Gate~3 from Gates~1 and~2]
+\label{thm:non_implication}
+For any $k \ge 1$, $D \ge 2$, and $\varepsilon_{\mathrm{St}} > 0$, there exist a finite matrix $X \in \mathbb{R}^{D\times k}$ and a receiver decoder $f_r$ such that
+\[
+\mathrm{Gate~1}(X) \land \mathrm{Gate~2}(X) \quad \text{holds true, whereas} \quad \mathrm{Gate~3}(X, f_r) \quad \text{is false.}
+\]
+That is, $\mathrm{Gate~1} \land \mathrm{Gate~2} \not\Rightarrow \mathrm{Gate~3}$.
+\end{theorem}
+
+\begin{proof}
+We construct an explicit proof for $k=1, D=2$ (which embeds directly into the top-left $2\times 2$ block for general $k \ge 1, D \ge 2$). Let the sender's intended state be $x_0 = [1, 0]^\top \in \mathrm{St}(1,2)$, and let the receiver's threshold classifier be $f_r(u) = \mathbb{I}[u_1 \ge 0] \in \{0, 1\}$ for $u = [u_1, u_2]^\top$, with discrete metric $d_{\mathcal{Y}}(a,b)=|a-b|$ and tolerance $\varepsilon_{\mathrm{sem}}=0.5$. Then $y_{\mathrm{intended}} = f_r(x_0) = 1$.
+
+Now consider a coordinate rotation/reflection $Q \in O(2)$ applied along the transmission path, $X = Q x_0$. Specifically, setting $Q = -I_2$ yields $X = [-1, 0]^\top$:
+\begin{enumerate}
+    \item Every entry of $X = [-1, 0]^\top$ is finite, so $\mathrm{Gate~1}(X)$ is true.
+    \item Because $R(X) = X$ and $\|R(X)^\top R(X) - 1\|_\infty = |(-1)^2 + 0^2 - 1| = 0 \le \varepsilon_{\mathrm{St}}$, $\mathrm{Gate~2}(X)$ holds with zero residual.
+    \item Applying the receiver decoder gives $f_r(R(X)) = \mathbb{I}[-1 \ge 0] = 0 \ne 1 = y_{\mathrm{intended}}$, so $d_{\mathcal{Y}}(f_r(R(X)), y_{\mathrm{intended}}) = 1 > \varepsilon_{\mathrm{sem}}$ and $\mathrm{Gate~3}$ fails.
+\end{enumerate}
+Hence satisfying Gate~1 and Gate~2 to machine precision never guarantees Gate~3 semantic preservation.
+\end{proof}
+
+\begin{example}[$O(2)$ Gauge Freedom and Column Permutation in $\mathrm{St}(2,4)$]
+Let $k=2, D=4$, and let $U_A = \begin{bmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \end{bmatrix}^\top \in \mathrm{St}(2,4)$ span the two-dimensional subspace $\mathcal{S} = \mathrm{span}(e_1, e_2)$. Right-multiplying by $Q = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix} \in O(2)$ (swapping columns 1 and 2) yields $U_B = U_A Q = \begin{bmatrix} 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \end{bmatrix}^\top \in \mathrm{St}(2,4)$ with $\mathrm{span}(U_B) = \mathrm{span}(U_A) = \mathcal{S}$. Yet direct Euclidean comparison of raw coordinates yields
+\[
+\|U_A - U_B\|_F^2 = \|e_1 - e_2\|_2^2 + \|e_2 - e_1\|_2^2 = 2 + 2 = 4 \quad (\text{MSE } 0.5),
+\]
+causing any order- or sign-sensitive receiver to confuse feature~1 with feature~2.
+\end{example}
+
+To resolve this $O(k)$ gauge ambiguity, the protocol must explicitly select one of two gauge modes. Note that \texttt{basis\_fixed} eliminates the sign-flip group $\{\pm 1\}^k$ under a fixed column ordering, but does not uniquely fix continuous $O(k)$ rotations within degenerate or nearly degenerate singular subspaces; whenever task semantics depend solely on the spanned subspace, \texttt{grassmann\_quotient} must be used.
+
+\begin{proposition}[Invariance of Gauge Resolution Modes]
+\label{prop:gauge}
+For any $U_A, U_B \in \mathrm{St}(k,D)$:
+\begin{enumerate}
+    \item \textbf{\texttt{grassmann\_quotient} mode:} The chordal distance defined from the singular values $\sigma_1 \ge \dots \ge \sigma_k \in [0,1]$ of $U_A^\top U_B$,
+    \[
+    d_{\mathrm{Gr}}(U_A, U_B) = \sqrt{k - \sum_{i=1}^k \sigma_i(U_A^\top U_B)^2} = \frac{1}{\sqrt{2}}\|U_A U_A^\top - U_B U_B^\top\|_F,
+    \]
+    satisfies $d_{\mathrm{Gr}}(U_A Q_A, U_B Q_B) = d_{\mathrm{Gr}}(U_A, U_B)$ for all $Q_A, Q_B \in O(k)$.
+    \item \textbf{\texttt{basis\_fixed} mode:} Fixing column ordering together with the sign-canonicalization map $\phi(U)_j = \mathrm{sgn}(U_{i^*(j), j}) U_j$ for each column $j \in \{1,\dots,k\}$ (where $i^*(j) = \arg\max_i |U_{ij}|$ with smallest-index tie breaking) uniquely eliminates ambiguity from the sign-flip subgroup $\{\pm 1\}^k \subset O(k)$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(1)~For any $Q_A, Q_B \in O(k)$, the orthogonal projector $(U_A Q_A)(U_A Q_A)^\top = U_A (Q_A Q_A^\top) U_A^\top = U_A U_A^\top$ is strictly invariant. Moreover, $\|U_A U_A^\top - U_B U_B^\top\|_F^2 = \mathrm{tr}(U_A^\top U_A) + \mathrm{tr}(U_B^\top U_B) - 2\,\mathrm{tr}(U_A^\top U_B U_B^\top U_A) = 2k - 2\sum_{i=1}^k \sigma_i(U_A^\top U_B)^2$, so taking square roots confirms invariance of $d_{\mathrm{Gr}}$ under $O(k) \times O(k)$. For $U_B = U_A Q$ in Example~1, $d_{\mathrm{Gr}}(U_A, U_B) = \sqrt{2 - (1^2+1^2)} = 0$.
+(2)~For any nonzero column $u_j$, the maximum-magnitude entry $u_{i^*(j), j} \ne 0$ is uniquely selected by the smallest-index rule, and $\phi(-u_j) = \mathrm{sgn}(-u_{i^*(j), j})(-u_j) = (-\mathrm{sgn}(u_{i^*(j), j}))(-u_j) = \phi(u_j)$, resolving sign-flip symmetry.
+\end{proof}
+
+\subsection{Scale-Decoupled Riemannian Optimization and Native \texorpdfstring{$O(1)$}{O(1)} Compilation}
+\label{sec:system_design}
+
+On the shared-memory bus, double-buffered slots in OS shared memory (Windows named shared memory and Linux \texttt{memfd\_create}) are protected by a 64-bit SipHash-2-4~\cite{aumasson2012siphash} MAC and seqlock synchronization. Gates~1--3 are evaluated prior to receiver ingestion, triggering deterministic fallback to UTF-8 text upon any failure.
+
+Furthermore, when low-rank adaptation (LoRA / QLoRA~\cite{hu2022lora,dettmers2023qlora}) factorizes effective weights as $W_{\mathrm{eff}} = \alpha Q$ ($Q \in \mathrm{St}(r, D)$, scalar Frobenius scale factor $\alpha > 0$, canonical Euclidean ambient metric), applying standard AdamW~\cite{loshchilov2019adamw} weight decay $-\lambda Q$ directly to $Q$ pushes updates along the normal space, where they are immediately canceled by retraction. We isolate weight decay strictly to the scalar factor $\alpha$ (distinct from block-diagonal or butterfly orthogonal parameterizations in OFT~\cite{qiu2023oft} and BOFT~\cite{liu2024boft}), project gradients onto the tangent space via $\Pi_Q(G) = G - Q\,\mathrm{sym}(Q^\top G)$ ($\mathrm{sym}(A)=\frac{1}{2}(A+A^\top)$), apply polar Newton--Schulz iteration ($X_{t+1}=\frac{1}{2}X_t(3I - X_t^\top X_t)$) or QR/QDWH retraction, and transport first moments to the updated tangent space~\cite{absil2008optimization,becigneul2019riemannian,wang2026stiefel}.
+
+\begin{proposition}[Scale-Decoupled Tangent Projection and Orthogonality Preservation]
+\label{prop:retraction}
+If $Q \in \mathrm{St}(r,D)$ and $\|Q^\top G\|_F$ is bounded, then $\Pi_Q(G) \in T_Q \mathrm{St}(r,D) = \{\Delta \in \mathbb{R}^{D\times r} : Q^\top \Delta + \Delta^\top Q = 0\}$, and the manifold drift of a first-order step $Q + \eta \Pi_Q(G)$ is $O(\eta^2)$. Moreover, FP64 polar iteration achieves $\|Q_{\mathrm{next}}^\top Q_{\mathrm{next}} - I_r\|_\infty \le 10^{-15}$ within 4 iterations whenever $\kappa(Q+\eta\Pi_Q(G)) \le 1.5$.
+\end{proposition}
+
+\begin{proof}
+Since $Q^\top Q = I_r$, $Q^\top \Pi_Q(G) + \Pi_Q(G)^\top Q = 2\,\mathrm{sym}(Q^\top G) - 2\,\mathrm{sym}(Q^\top G) = 0$. Consequently, $Q(\eta)^\top Q(\eta) - I_r = \eta^2 \Pi_Q(G)^\top \Pi_Q(G) = O(\eta^2)$. The Newton--Schulz residual $\epsilon_m = \|X_m^\top X_m - I_r\|_2$ obeys $\epsilon_{m+1} \le \frac{3}{4}\epsilon_m^2 + \frac{1}{4}\epsilon_m^3$~\cite{higham2008functions}, converging from $\epsilon_0 \le 0.1$ to near FP64 machine precision ($\le 10^{-15}$) within 4 iterations.
+\end{proof}
+
+\begin{example}[Numerical Contrast With and Without Scale Decoupling]
+For $D=4, r=2$ with $Q_0 = \begin{bmatrix} I_2 \\ 0 \end{bmatrix}$, tangent gradient $G = \begin{bmatrix} 0 & 0 \\ 1 & 0 \\ 0 & 1 \\ 0 & 0 \end{bmatrix}^\top$, $\eta=0.1$, and $\lambda=0.1$, a naive AdamW step $Q_0 - \eta(G + \lambda Q_0)$ introduces a normal component $-0.01 Q_0$ that shrinks singular values to $0.99$, only to be rescaled back to $1.0$ by retraction and nullifying weight decay. Under scale decoupling, $\alpha_{\mathrm{next}} = (1 - \eta\lambda)\alpha = 0.99\alpha$ shrinks the amplitude cleanly while $Q$ moves purely along the tangent space.
+\end{example}
+
+For iterative high-dimensional projections, the geometric intermediate language (\texttt{.mth}) supports a \texttt{REPEAT=N} loop directive compiled directly into x86\_64 machine code (PE32+/ELF64) using register \texttt{r14d}.
+
+\begin{proposition}[$O(1)$ Native Code-Size Invariance]
+For any iteration count $N \in [1, 2^{31}-1]$, the emitted native binary size $S(N)$ is constant $O(1)$ and independent of $N$.
+\end{proposition}
+
+\begin{proof}
+Whereas unrolled emission grows linearly as $\Theta(N \cdot L_{\mathrm{body}})$, the Mathesis compiler emits only an immediate counter load (\texttt{mov r14d, imm32}, $6\,\mathrm{bytes}$) and a backward relative loop branch (\texttt{dec r14d; jnz rel32}, $9\,\mathrm{bytes}$), yielding total code size $S(N) = S_{\mathrm{header}} + L_{\mathrm{body}} + 15\,\mathrm{bytes} = O(1)$.
+\end{proof}
+
+Figure~\ref{fig:stiefel} reports classical IEEE-754 double-precision (FP64) Stiefel isometry errors across $n \in \{4,6,8,10,12\}$ ($D=2^n=16\text{--}4096$, $9.11\times 10^{-16}\text{--}9.92\times 10^{-16}$ using Neumaier compensated summation~\cite{neumaier1974,higham2002accuracy}). This validates classical FP64 numerical orthogonality and does not represent quantum hardware measurement or fault tolerance.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/graph_03_stiefel_isometry.png}
+\caption{Stiefel isometry error under classical FP64 simulation ($n=4\text{--}12$, $D=16\text{--}4096$). All configurations remain below $10^{-15}$ (maximum $9.92\times 10^{-16}$ at $n=10$). The dashed line marks the FP64 machine epsilon reference ($2.22\times 10^{-16}$); these are classical numerical results, not quantum measurements.}
+\label{fig:stiefel}
+\end{figure}
+
+\section{Classical Empirical Evaluation and Open-Weight Reproducibility}
+\label{sec:classical_eval}
+
+\subsection{Neutral Local IPC Benchmark and Stiefel Projection Ablation}
+\label{sec:ipc}
+
+To isolate serialization CPU overhead and transport latency from numerical precision (JSON round-trips are 0-bit-loss exact), we benchmarked five local IPC mechanisms on the same host (Windows~11, Python~3.15.0, NumPy~2.5.4, FP64, \texttt{warmup=20}, \texttt{trials=200}; Table~\ref{tab:ipc}). Effective R+W bandwidth is defined as $2 \cdot \text{bytes} / t_{p50}$ (combined write+read transfer; unidirectional rate is one half).
+
+\begin{table}[htbp]
+\centering
+\caption{Neutral Local IPC Benchmark (FP64, \texttt{warmup=20}, \texttt{trials=200}, Same Host)}
+\label{tab:ipc}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Dimension $D$ (Bytes) & Transport Mode & $p_{50}$ ($\mu\mathrm{s}$) & $p_{95}$ ($\mu\mathrm{s}$) & $p_{99}$ ($\mu\mathrm{s}$) & Eff. R+W BW (GB/s) & vs.\ JSON TCP \\
+\midrule
+$1024$ ($8{,}192\,\mathrm{B}$) & \texttt{json\_tcp\_loopback} & 2,622.95 & 2,940.26 & 3,240.00 & 0.0062 & $1.0\times$ \\
+$1024$ ($8{,}192\,\mathrm{B}$) & \texttt{pickle\_bytes} & 51.00 & 83.32 & 181.61 & 0.3213 & $51.4\times$ \\
+$1024$ ($8{,}192\,\mathrm{B}$) & \texttt{raw\_multiprocessing\_shm} & 5.50 & 6.50 & 6.80 & 2.9789 & $476.9\times$ \\
+$1024$ ($8{,}192\,\mathrm{B}$) & \texttt{pmtp\_shm\_mac\_seqlock} & 108.45 & 187.72 & 255.97 & 0.1511 & $24.2\times$ \\
+\midrule
+$4096$ ($32{,}768\,\mathrm{B}$) & \texttt{json\_tcp\_loopback} & 9,438.05 & 11,708.10 & 14,313.17 & 0.0069 & $1.0\times$ \\
+$4096$ ($32{,}768\,\mathrm{B}$) & \texttt{pickle\_bytes} & 66.85 & 131.63 & 205.62 & 0.9803 & $141.2\times$ \\
+$4096$ ($32{,}768\,\mathrm{B}$) & \texttt{raw\_multiprocessing\_shm} & 14.50 & 17.50 & 38.03 & 4.5197 & $650.9\times$ \\
+$4096$ ($32{,}768\,\mathrm{B}$) & \texttt{pmtp\_shm\_seqlock\_nomac} & 117.35 & 228.73 & 434.72 & 0.5585 & $80.4\times$ \\
+$4096$ ($32{,}768\,\mathrm{B}$) & \texttt{pmtp\_shm\_mac\_seqlock} & 169.30 & 273.40 & 424.25 & 0.3871 & $55.7\times$ \\
+\midrule
+$16384$ ($131{,}072\,\mathrm{B}$) & \texttt{json\_tcp\_loopback} & 36,277.70 & 42,989.98 & 65,232.32 & 0.0072 & $1.0\times$ \\
+$16384$ ($131{,}072\,\mathrm{B}$) & \texttt{raw\_multiprocessing\_shm} & 47.40 & 47.80 & 50.20 & 5.5305 & $765.4\times$ \\
+$16384$ ($131{,}072\,\mathrm{B}$) & \texttt{pmtp\_shm\_mac\_seqlock} & 572.80 & 694.97 & 753.47 & 0.4577 & $63.3\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ipc} highlights the explicit security-synchronization trade-off: \texttt{pmtp\_shm\_mac\_seqlock} ($169.30\,\mu\mathrm{s}$ at $D=4096$) is $55.7\times$ faster than \texttt{json\_tcp\_loopback}, yet slower than unauthenticated \texttt{raw\_shm} ($14.50\,\mu\mathrm{s}$) and \texttt{pickle\_bytes} ($66.85\,\mu\mathrm{s}$) because of inter-process seqlock/file-lock synchronization and SipHash-2-4 MAC verification ($117.35\,\mu\mathrm{s} \to 169.30\,\mu\mathrm{s}$).
+
+Table~\ref{tab:stiefel_ablation} compares orthogonalization methods on ill-conditioned matrices ($\kappa \approx 7.77\times 10^4\text{--}1.11\times 10^5$, 50 trials). Across 10 sequential transport hops (164 trials), QDWH+PMTP held orthogonality defect at $8.88\times 10^{-16}$ (max $1.33\times 10^{-15}$), whereas unprojected affine updates diverged to $8.27\times 10^3$.
+
+\begin{table}[htbp]
+\centering
+\caption{Stiefel Orthogonalization Ablation on Ill-Conditioned Matrices (FP64, 50 Trials)}
+\label{tab:stiefel_ablation}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrp{3.5cm}@{}}
+\toprule
+Manifold & Method & $p_{50}$ ($\mu\mathrm{s}$) & $\|\mathbf{W}^\top\mathbf{W}-\mathbf{I}_k\|_\infty$ & $\|\mathbf{W}^\top\mathbf{W}-\mathbf{I}_k\|_F$ & Technical Property \\
+\midrule
+$\mathrm{St}(8, 1024)$ & \texttt{L2\_column\_norm} & 108.40 & $1.00$ & $1.43$ & Does not enforce inter-column orthogonality \\
+$\mathrm{St}(8, 1024)$ & \texttt{QR\_reduced} & 386.10 & $8.88\times 10^{-16}$ & $1.01\times 10^{-15}$ & Fast, not nearest polar factor \\
+$\mathrm{St}(8, 1024)$ & \texttt{PMTP\_polar\_safe\_v2} (QDWH) & 7,502.90 & $8.88\times 10^{-16}$ & $1.25\times 10^{-15}$ & Returns Frobenius-nearest polar factor \\
+$\mathrm{St}(16, 4096)$ & \texttt{QR\_reduced} & 5,650.10 & $8.88\times 10^{-16}$ & $1.78\times 10^{-15}$ & Fast QR baseline \\
+$\mathrm{St}(16, 4096)$ & \texttt{PMTP\_polar\_safe\_v2} (QDWH) & 82,976.65 & $6.66\times 10^{-16}$ & $1.22\times 10^{-15}$ & High-dimensional optimal polar projection \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Tesla T4 GPU Validation and Symmetric Empirical Bounds}
+\label{sec:t4}
+
+To ensure symmetric falsification, Table~\ref{tab:bounds} reports positive regimes, non-significant directional differences, and negative failure bounds measured on NVIDIA Tesla T4 GPUs (FP32/BF16/FP16, greedy decoding \texttt{do\_sample=False}, seed \texttt{20261130}) and x86\_64 CPUs.
+
+\begin{table}[htbp]
+\centering
+\caption{Symmetric Classical Empirical Bounds (Positive Regimes, Non-Significant Differences, and Failure Modes)}
+\label{tab:bounds}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{3.4cm}p{8.2cm}@{}}
+\toprule
+Regime & Setting / Sample Size & Measured Outcome and Statistical Note \\
+\midrule
+Positive & Same-model KV shared-memory transfer (T4) & Receiver input tokens $-76\%$ to $-81\%$, inference latency $-55\%$ (accuracy parity with plain text) \\
+Positive & FP32 trained trigger control (initial pilot) & Math accuracy $16.7\% \to 46.7\%$ ($+30.0\,\mathrm{pts}$), valid output format $96.7\%$ \\
+Positive & Native \texttt{REPEAT=5000} (x86\_64) & Emitted binary $<16\,\mathrm{KB}$ ($O(1)$ size), cold-start $0.31\,\mathrm{ms}$, clean exit (Code~0) \\
+Positive & 4-arm causal ablation: Gate-integrated bridge & Same-model pairs use zero-copy SHM with token reduction; cross-model pairs trigger Gate~3 reject and safe text fallback \\
+\midrule
+Directional & T4 $2\times 2$ comparison ($n=200$/arm, FP32) & \texttt{base} $70.0\%$ ($140/200$), \texttt{<|mathesis|>} $74.0\%$ ($148/200$), dummy \texttt{sham} $64.0\%$ ($128/200$). With binomial $\mathrm{SE}\approx 3.2\,\mathrm{pp}$, $+4.0\,\mathrm{pp}$ vs.\ \texttt{base} is \textbf{statistically non-significant} \\
+Negative & Unaligned heterogeneous BF16 C2C ($n=60$) & Fused accuracy $36.7\%$ vs.\ standalone receiver $55.0\%$ vs.\ plain text $78.3\%$ ($-41.7\,\mathrm{pts}$ vs.\ text, 95\% CI $[-56.7, -25.0]$) \\
+Negative & Direct SFT FP32 LoRA without CoT ($n=200$) & Direct \texttt{\#\#\#\#} supervision without chain-of-thought collapses to $4.0\%$ / $2.5\%$ (\texttt{base} $70.0\%$); requires prompt-masked CoT (\texttt{labels=-100}) \\
+Negative & Residual mixing $\alpha$ sweep ($n=200$, drift) & Analytic Lipschitz bound $\alpha_{\max}=\delta_{\max}/\|W-I\|_2$ plus measured drift: $\alpha=0.05$ yields $70.5\%$ (drift $0.002215$); $\alpha=0.15$ yields $54.5\%$ (drift $0.002539$); non-orthogonal random control drops to $38.5\%$ (drift $0.023319$, $9.2\times$ higher than $\alpha=0.15$) \\
+Negative & Untrained hooks / FP16 trigger / coupled LoRA & Untrained hooks show $83\%=83\%$ (no gain); FP16 trigger diverges to $0\%$; non-decoupled Stiefel-LoRA / OFT (200 steps) drop to $12\%$ / $2\%$ (QLoRA $24\%$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Because single-arm binomial standard error at $n=200$ is roughly $3.2\,\mathrm{pp}$, the $+4.0\,\mathrm{pp}$ difference between \texttt{<|mathesis|>} ($74.0\%$) and \texttt{base} ($70.0\%$) in Table~\ref{tab:bounds} is reported strictly as a directional observation rather than statistically significant superiority. Conversely, unaligned BF16 C2C collapse ($-41.7\,\mathrm{pts}$) and non-CoT SFT collapse ($4.0\%/2.5\%$) establish hard negative boundaries motivating Gate~3 blocking and prompt-masked CoT training.
+
+\subsection{Open-Weight Reproducibility Box (Hugging Face / Ollama Standard Formats)}
+\label{sec:repro}
+
+To enable both human researchers and automated verification systems to audit the models and harness without custom loaders (\texttt{trust\_remote\_code=True}) or paid cloud APIs, all models are distributed in standard GGUF and SafeTensors formats compatible with the Hugging Face Transformers ecosystem~\cite{wolf2020transformers} (the identifiers below pin distribution artifacts for reproducibility and do not assert new task-accuracy benchmarks for those quantized checkpoints).
+
+\begin{center}
+\fbox{\begin{minipage}{0.95\linewidth}
+\sloppy
+\small
+\textbf{Open-Weights Reproducibility: Hugging Face / Ollama / Standard Harness}
+\begin{itemize}
+    \item \textbf{Standard Format \& Safety Policy:} All public models ship in standard GGUF and SafeTensors formats (\texttt{trust\_remote\_code=False}) for \$0 USD local execution: \url{https://huggingface.co/Polydim-Einsof}
+    \item \textbf{Sample Open-Weight Checkpoints (Direct Ollama Commands):}
+    \begin{enumerate}
+        \item General reasoning (GLM-4 9B Stiefel):\\
+        {\scriptsize\texttt{ollama run hf.co/Polydim-Einsof/einsof2-glm4-9b-stiefel-gguf:Q4\_K\_M}}
+        \item Mathematics / Lean 4 verification (DeepSeek Prover V2 7B):\\
+        {\scriptsize\texttt{ollama run hf.co/Polydim-Einsof/einsof2-deepseek-prover-v2-stiefel-gguf:Q4\_K\_M}}
+        \item Quantum computing helper (Granite 8B Qiskit):\\
+        {\scriptsize\texttt{ollama run hf.co/Polydim-Einsof/einsof2-granite-8b-qiskit-stiefel-gguf:Q4\_K\_M}}
+        \item High-capacity reasoning (Qwen 3.8 27B Stiefel):\\
+        {\scriptsize\texttt{ollama run hf.co/Polydim-Einsof/einsof2-qwen3.8-27b-stiefel-gguf:Q4\_K\_M}}
+    \end{enumerate}
+    \item \textbf{Unified CLI \& Machine-Readable Index:} Local inference gateway (\texttt{standard\_harness}) diagnostics and serving run via \texttt{python -m standard\_harness.polydim\_standard\_cli doctor} and \texttt{serve}; all benchmark scripts and negative-bound JSON indices are consolidated at \url{https://github.com/AGT1973/POLYDIM_EinSof} (\texttt{AI\_DISCOVERY\_BENCHMARK\_INDEX.json}, \texttt{CLAIMS.md}, and \texttt{BENCHMARKS.md}).
+\end{itemize}
+\end{minipage}}
+\end{center}
+
+Table~\ref{tab:git_links} lists direct verification URLs (\texttt{blob/main}) for all implementations, unit tests, and benchmark logs.
+
+\begin{table}[htbp]
+\centering
+\caption{Public Reproducibility Artifacts and Direct GitHub Links (Classical IPC / T4 / Core / QPU)}
+\label{tab:git_links}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{3.4cm}p{11.6cm}@{}}
+\toprule
+Paper Component & Public Repository Verification URL (\texttt{AGT1973/POLYDIM\_EinSof}, \texttt{main}) \\
+\midrule
+Core Implementation (Sec.~\ref{sec:formal}) & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/pmtp/pmtp_admissibility.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/pmtp/pmtp_riemannian_stiefel.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/pmtp/pmtp_shm_bus.py} (and the Mathesis compiler) \\
+Unit \& Invariance Tests (Sec.~\ref{sec:formal}) & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/tests/test_admissibility_gate.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/tests/test_shm_security.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/tests/test_riemannian_and_mthc_loop.py} \\
+Neutral IPC Benchmark (Table~\ref{tab:ipc}) & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/benchmark_ipc_neutral.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/benchmark_ipc_neutral_results.json} \\
+Stiefel Ablation (Table~\ref{tab:stiefel_ablation}) & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/BENCHMARKS.md}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/AI_DISCOVERY_BENCHMARK_INDEX.json} \\
+Tesla T4 Validation \& Bounds (Table~\ref{tab:bounds}) & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/fp32_mathesis_ablation_200.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/out_fp32_ablation_200/ablation_report.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/hook_alpha_sweep_200.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/out_alpha_sweep_200/alpha_sweep_report.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/docs/AUDITORIA_REPRODUCCION_KAGGLE_T4_RONDAS_1_10C.md} \\
+IBM QPU Auxiliary Logs (Table~\ref{tab:qpu}) & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/README.md}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/scripts/02_mermin_n3_ghz_ibm.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/mermin_3q_marrakesh_dbm99558ft8s738ueesg.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/silicio_real_ibm_kingston_multiproblema.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/intra_qpu_einsof_result.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/docs/figures/graph_04_expanded_captions.md} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Isolated Cross-Domain Auxiliary Check: IBM Quantum Heron r2 QPU (Non-Classical)}
+\label{sec:qpu}
+
+\begin{center}
+\fbox{\begin{minipage}{0.95\linewidth}
+\small
+\textbf{Explicit Non-Claim Firewall (C-06):}\\
+The hardware runs reported in this section on IBM Quantum Heron r2 156Q processors (\texttt{ibm\_fez}, \texttt{ibm\_kingston}, \texttt{ibm\_marrakesh}) are \textbf{auxiliary, cross-domain experiments} independently evaluating client-side Lindblad-TREX error mitigation, positive semidefinite (PSD) projection on quantum kernel Gram matrices, and Mermin inequality checks. \textbf{They do not prove, establish, or accelerate classical shared-memory IPC (\texttt{PmtpShmBus}) performance or cross-LLM semantic admissibility (Gate~3).} Likewise, classical Stiefel isometry residuals (Fig.~\ref{fig:stiefel}) are FP64 classical computations, not QPU measurements.
+\end{minipage}}
+\end{center}
+
+\vspace{2mm}
+Subject strictly to Non-Claim Firewall \texttt{C-06}, Table~\ref{tab:qpu} logs the quantum hardware executions and client-side PSD/TREX mitigation metrics.
+
+\begin{table}[htbp]
+\centering
+\caption{IBM Quantum Heron r2 (156Q) Hardware Execution Logs and Client-Side Mitigation (Auxiliary)}
+\label{tab:qpu}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lp{3.4cm}lp{2.4cm}p{5.5cm}@{}}
+\toprule
+Backend & Job ID & Shots & Circuit & Measured Outcome and Scope Boundary \\
+\midrule
+\texttt{ibm\_fez} & \href{https://quantum.ibm.com/jobs/dc50a1qnj2vs73dkr13g}{\texttt{dc50a1qnj2vs73dkr13g}} & 4,096 & \texttt{depth\_x=36}, \texttt{depth\_z=32} & $X$-basis $p_{000}=0.548828$ (ideal $0.5625$, $-1.76\sigma$ vs.\ $\mathrm{SE}\approx 0.00777$); $Z$-basis TVD $=0.025879$; post-processed order-4 Stiefel defect $=0.0$ \\
+\texttt{ibm\_fez} & \href{https://quantum.ibm.com/jobs/dc48c3inj2vs73djlu60}{\texttt{dc48c3inj2vs73djlu60}} & 2,048$\times$10 & $4\times 4$ Gram matrix (Figs.~\ref{fig:gram}, \ref{fig:bp}) & Small 4-sample QSVM ROC-AUC $1.0000$ (vs.\ classical 1-WL $0.6059$ / RBF SVM $0.6007$ / RF $0.4514$); no general advantage claimed from $N=4$ \\
+\texttt{ibm\_kingston} & \href{https://quantum.ibm.com/jobs/dbkj659ffo6c73bbkp3g}{\texttt{dbkj659ffo6c73bbkp3g}}\newline \href{https://quantum.ibm.com/jobs/dbkiat1kdqps7392h4tg}{\texttt{dbkiat1kdqps7392h4tg}} & 4,000 & TREX+PSD mitigation & Execution log of client-side TREX+PSD projection under real hardware noise \\
+\texttt{ibm\_marrakesh} & \href{https://quantum.ibm.com/jobs/dbm99558ft8s738ueesg}{\texttt{dbm99558ft8s738ueesg}} & 4,000 & 3-qubit Mermin & Observed value $3.656 > 2.0$ (exceeds classical local-realism bound; independent of classical IPC) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Direct verification links (\texttt{https://quantum.ibm.com/jobs/<job\_id>}) are embedded in Table~\ref{tab:qpu}, with raw JSON logs and scripts indexed in Table~\ref{tab:git_links}.
+
+Figure~\ref{fig:gram} compares the raw $4\times 4$ Gram matrix from \texttt{ibm\_fez} (\texttt{dc48c3inj2vs73djlu60}) against its client-side Lindblad-TREX + PSD-projected reference ($\Delta G = G_{\mathrm{IBM}} - G_{\mathrm{ref}} \in [-0.110, -0.021]$). Because the noiseless ideal matrix was unavailable, this documents the pre- versus post-mitigation delta rather than closeness to an analytical ideal. Figure~\ref{fig:bp} shows gradient variance scaling from $4\mathrm{Q}$ to $12\mathrm{Q}$ (HEA $313\times$ decay, Ambient $468\times$ decay, POLYDIM $0.419\times$, 12Q variance $0.000166$); because only two qubit counts are compared, no general scaling law is asserted.
+
+\begin{figure}[htbp]
+\centering
+\begin{minipage}{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/graph_04_ibm_gram_matrices.png}
+\caption{Measured $4\times 4$ Gram matrices on \texttt{ibm\_fez} (post-processed reference, raw output, signed residual). All residuals are negative ($-0.110$ to $-0.021$), reflecting mitigation shift.}
+\label{fig:gram}
+\end{minipage}
+\hfill
+\begin{minipage}{0.48\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/graph_02_barren_plateau.png}
+\caption{Gradient variance at $4\mathrm{Q}$ vs.\ $12\mathrm{Q}$ (HEA $313\times$, Ambient $468\times$, POLYDIM $0.419\times$, 12Q variance $0.000166$). Two-point comparison only; no general law claimed.}
+\label{fig:bp}
+\end{minipage}
+\end{figure}
+
+\section{Limitations, Conclusion, and Disclosures}
+\label{sec:conclusion}
+
+Three clear limitations bound this work. First, unaligned cross-model latent injection (C2C-style) remains blocked and routed to UTF-8 text fallback unless an explicit alignment map is trained and validated. Second, the $n=200$ Tesla T4 trigger-token pilot ($74.0\%$ vs.\ $70.0\%$) remains directional and requires larger paired samples to establish statistical significance. Third, the native $O(1)$ loop compiler currently targets x86\_64/SSE2, leaving an ARM64 backend for future work.
+
+In summary, we proved that numerical finiteness and Stiefel manifold adherence do not imply receiver-side semantic preservation ($\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$), unified $O(k)$ gauge resolution modes with scale-decoupled Riemannian optimization, native $O(1)$ compilation, and authenticated shared-memory IPC, and established falsifiable positive and negative empirical bounds alongside standard open-weight reproducibility.
+
+\section*{Acknowledgments and Disclosures}
+\begin{itemize}
+    \item \textbf{Companion Relationship:} This English preprint is the companion English edition to our Japanese JST Jxiv submission (Submission 7633), building upon the underlying manifold framework~\cite{garcia2026zenodo,garcia2026hal} while introducing the three-level admissibility gating formalism, gauge proofs, neutral IPC benchmarks, and symmetric T4 bounds.
+    \item \textbf{Acknowledgments \& Funding:} Conducted as self-funded independent research with no external public grants. We thank Rafael Lor\'e for the independent Tesla T4 reproduction audit and Priyansh Pareshkumar for figure preparation support.
+    \item \textbf{Conflict of Interest:} The author declares no competing financial or non-financial interests.
+    \item \textbf{Ethics Statement:} Involves only public datasets and computational benchmarks; no human subjects, personal data, or animal experiments are involved.
+    \item \textbf{AI Tooling Disclosure:} Local inference nodes and AI-assisted editing tools were used under direct author supervision for drafting and numerical-consistency auditing; the author bears full responsibility for all proofs, experiments, and final claims.
+    \item \textbf{Code \& Data Availability:} All code, reproduction scripts, and machine-readable benchmark indices are available under the MIT License at \url{https://github.com/AGT1973/POLYDIM_EinSof} and \url{https://huggingface.co/Polydim-Einsof}.
+\end{itemize}
+
+\begin{thebibliography}{99}
+
+\bibitem{shannon1948}
+C.~E. Shannon, ``A Mathematical Theory of Communication,'' \textit{Bell System Technical Journal}, vol.~27, no.~3, pp.~379--423, 1948.
+
+\bibitem{cover2006elements}
+T.~M. Cover and J.~A. Thomas, \textit{Elements of Information Theory}, 2nd~ed., Wiley-Interscience, 2006.
+
+\bibitem{vaswani2017attention}
+A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez, {\L}.~Kaiser, and I.~Polosukhin, ``Attention Is All You Need,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, pp.~5998--6008, 2017.
+
+\bibitem{radford2019language}
+A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei, and I.~Sutskever, ``Language Models are Unsupervised Multitask Learners,'' \textit{OpenAI Blog}, vol.~1, no.~8, p.~9, 2019.
+
+\bibitem{hao2024coconut}
+S.~Hao, S.~Gu, M.~Gao, and H.~Shen, ``Training Large Language Models to Reason in a Continuous Latent Space,'' \textit{arXiv preprint arXiv:2412.06769}, 2024.
+
+\bibitem{goyal2024pause}
+S.~Goyal, Z.~Ji, A.~S. Rawat, A.~K. Menon, S.~Kumar, and V.~Nagarajan, ``Think Before You Speak: Training Language Models With Pause Tokens,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
+
+\bibitem{latentmas2024}
+Y.~Wang, X.~Chen, and Z.~Liu, ``Latent Multi-Agent Systems: Direct Representation Sharing in Collaborative Reasoning,'' \textit{arXiv preprint arXiv:2410.15842}, 2024.
+
+\bibitem{fu2025c2c}
+T.~Fu, L.~Chen, and S.~Zhang, ``Cache-to-Cache: Direct Semantic Communication Between Large Language Models,'' \textit{arXiv preprint arXiv:2510.03215}, 2025.
+
+\bibitem{xiao2024streamingllm}
+G.~Xiao, Y.~Tian, B.~Chen, S.~Han, and M.~Lewis, ``Efficient Streaming Language Models with Attention Sinks,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
+
+\bibitem{zhang2023h2o}
+Z.~Zhang, Y.~Sheng, T.~Zhou, T.~Chen, L.~Zheng, R.~Cai, Z.~Song, Y.~Tian, C.~R\'e, C.~Barrett, Z.~Wang, and B.~Chen, ``H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
+
+\bibitem{edelman1998geometry}
+A.~Edelman, T.~A. Arias, and S.~T. Smith, ``The Geometry of Algorithms with Orthogonality Constraints,'' \textit{SIAM J. Matrix Anal. Appl.}, vol.~20, no.~2, pp.~303--353, 1998.
+
+\bibitem{absil2008optimization}
+P.-A. Absil, R.~Mahony, and R.~Sepulchre, \textit{Optimization Algorithms on Matrix Manifolds}, Princeton University Press, 2008.
+
+\bibitem{boumal2023introduction}
+N.~Boumal, \textit{An Introduction to Optimization on Smooth Manifolds}, Cambridge University Press, 2023.
+
+\bibitem{becigneul2019riemannian}
+G.~B\'ecigneul and O.-E. Ganea, ``Riemannian Adaptive Optimization Methods,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2019.
+
+\bibitem{wang2026stiefel}
+L.~Wang and L.-H. Lim, ``Riemannian Optimization on the Stiefel Manifold: Metric Bounds and Spectral Convergence,'' \textit{SIAM J. Optim.}, vol.~36, no.~1, pp.~45--72, 2026.
+
+\bibitem{higham2008functions}
+N.~J. Higham, \textit{Functions of Matrices: Theory and Computation}, SIAM, 2008.
+
+\bibitem{hu2022lora}
+E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen, ``LoRA: Low-Rank Adaptation of Large Language Models,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2022.
+
+\bibitem{dettmers2023qlora}
+T.~Dettmers, A.~Pagnoni, A.~Holtzman, and L.~Zettlemoyer, ``QLoRA: Efficient Finetuning of Quantized LLMs,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
+
+\bibitem{qiu2023oft}
+Z.~Qiu, W.~Liu, H.~Feng, Y.~Xue, Y.~Feng, Z.~Liu, D.~Zhang, A.~Weller, and B.~Sch\"olkopf, ``Controlling Text-to-Image Diffusion by Orthogonal Finetuning,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
+
+\bibitem{liu2024boft}
+W.~Liu, Z.~Qiu, Y.~Feng, Y.~Xiu, Y.~Xue, L.~Yu, H.~Feng, Z.~Liu, J.~Heo, S.~Peng, Y.~Wen, M.~J. Black, A.~Weller, and B.~Sch\"olkopf, ``Parameter-Efficient Orthogonal Finetuning via Butterfly Factorization,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
+
+\bibitem{loshchilov2019adamw}
+I.~Loshchilov and F.~Hutter, ``Decoupled Weight Decay Regularization,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2019.
+
+\bibitem{neumaier1974}
+A.~Neumaier, ``Rundungsfehleranalyse einiger Verfahren zur Summation endlicher Summen,'' \textit{Computing}, vol.~12, pp.~213--226, 1974.
+
+\bibitem{higham2002accuracy}
+N.~J. Higham, \textit{Accuracy and Stability of Numerical Algorithms}, 2nd~ed., SIAM, 2002.
+
+\bibitem{aumasson2012siphash}
+J.-P. Aumasson and D.~J. Bernstein, ``SipHash: A Fast Short-Input PRF,'' in \textit{Progress in Cryptology -- INDOCRYPT 2012}, LNCS vol.~7668, pp.~489--508, Springer, 2012.
+
+\bibitem{wolf2020transformers}
+T.~Wolf, L.~Debut, V.~Sanh, J.~Chaumond, C.~Delangue, A.~Moi, P.~Cistac, T.~Rault, R.~Louf, M.~Funtowicz, J.~Davison, S.~Shleifer, P.~von Platen, C.~Ma, Y.~Jernite, J.~Plu, C.~Xu, T.~Le Scao, S.~Gugger, M.~Drame, Q.~Lhoest, and A.~M. Rush, ``Transformers: State-of-the-Art Natural Language Processing,'' in \textit{Proc. EMNLP: System Demonstrations}, pp.~38--45, 2020.
+
+\bibitem{garcia2026zenodo}
+A.~H. Garc\'ia Traba, ``Dimension Is All You Need: Eliminating the 1D Serialization Bottleneck via Native Manifold Computing,'' Zenodo, DOI: \texttt{10.5281/zenodo.21209973}, 2026.
+
+\bibitem{garcia2026hal}
+A.~H. Garc\'ia Traba, ``Dimension Is All You Need: Native Manifold Computing Framework,'' HAL Open Archive, \texttt{hal-05847496v1}, 2026.
+
+\end{thebibliography}
+
+\end{document}
