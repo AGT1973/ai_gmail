@@ -24,6 +24,9 @@ from googleapiclient.http import MediaFileUpload
 
 SECRETS_DIR = Path(r"E:\email_AGY\.secrets\polydim_einsof")
 CLIENT_SECRETS = SECRETS_DIR / "credentials.json"
+UPLOAD_LEDGER_PATH = SECRETS_DIR / "youtube_upload_ledger.json"
+EXPECTED_CHANNEL_ID = "UCjeUvw09Y1YfyLTIygXGYMw"
+OAUTH_TIMEOUT_SEC = 300
 TOKEN_MAP = {
     "es": SECRETS_DIR / "token_youtube_es.json",
     "en": SECRETS_DIR / "token_youtube_en.json",
@@ -31,9 +34,44 @@ TOKEN_MAP = {
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
 ]
 
 BASE_DIR = Path(r"E:\SUITE\_______pptx")
+PLAYLIST_IDS = {
+    "es": "PLIeHeZFkwdKg",
+    "en": "PLSBqsAlYqygc",
+}
+
+EXISTING_LIVE_THUMBS = [
+    ("Occki2mjnUw", "es_init", BASE_DIR / "miniaturas" / "thumb_es_principal.jpg"),
+    ("Rn2igREFZ4k", "en_init", BASE_DIR / "miniaturas" / "thumb_en_principal.jpg"),
+    ("QTAtBCAk28k", "es_pymes", BASE_DIR / "miniaturas" / "thumb_pymes_es_principal.jpg"),
+    ("OJW6KAPg_J8", "en_smes", BASE_DIR / "miniaturas" / "thumb_smes_en_principal.jpg"),
+]
+
+MVM_LAB_DIR = Path(r"E:\SUITE\einsof_mvm_lab")
+VIDEO3_VIDEOS = [
+    {
+        "key": "es_mvms",
+        "lang": "es",
+        "file": BASE_DIR / "POLYDIM_VIDEO3_MVMS_ES_2026_12.mp4",
+        "thumb": BASE_DIR / "miniaturas" / "thumb_mvms_es_principal.jpg",
+        "playlist_id": PLAYLIST_IDS["es"],
+        "title": "POLYDIM Parte 3: MVMs (Micro Vector Models) — 0.318 MB RAM y 0 Tokens Internos",
+        "tags": ["POLYDIM", "PMTP", "Mathesis", "MVM", "Inteligencia Artificial", "Sin Tokens", "Agentes IA"],
+    },
+    {
+        "key": "en_mvms",
+        "lang": "en",
+        "file": BASE_DIR / "POLYDIM_VIDEO3_MVMS_EN_2026_12.mp4",
+        "thumb": BASE_DIR / "miniaturas" / "thumb_mvms_en_principal.jpg",
+        "playlist_id": PLAYLIST_IDS["en"],
+        "title": "POLYDIM Part 3: MVMs (Micro Vector Models) — 0.318 MB RAM & 0 Internal Tokens",
+        "tags": ["POLYDIM", "PMTP", "Mathesis", "MVM", "AI", "No Tokens", "AI Agents"],
+    },
+]
+
 FULL_VIDEOS = {
     "es": BASE_DIR / "POLYDIM_SIN_TOKENS_NIVEL_INICIAL_2026_12.mp4",
     "en": BASE_DIR / "POLYDIM_NO_TOKENS_INITIAL_LEVEL_2026_12.mp4",
@@ -112,8 +150,65 @@ WEEKLY_CHAPTERS = {
 }
 
 
+def _load_upload_ledger() -> dict:
+    if UPLOAD_LEDGER_PATH.exists():
+        try:
+            return json.loads(UPLOAD_LEDGER_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+
+def _save_upload_ledger(ledger: dict) -> None:
+    UPLOAD_LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    UPLOAD_LEDGER_PATH.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _verify_target_channel(yt) -> dict:
+    """Fail-closed guard: ensures OAuth token belongs to @EinSofPolydim before any mutation."""
+    resp = yt.channels().list(part="snippet,contentDetails", mine=True).execute()
+    items = resp.get("items", [])
+    if not items:
+        raise RuntimeError("No se encontró ningún canal de YouTube para el token OAuth actual.")
+    ch = items[0]
+    cid = ch.get("id")
+    title = (ch.get("snippet") or {}).get("title")
+    if cid != EXPECTED_CHANNEL_ID:
+        raise RuntimeError(
+            f"GUARDIA DE CANAL ABORTADA: token pertenece a '{cid}' ({title}), "
+            f"esperado '{EXPECTED_CHANNEL_ID}' (@EinSofPolydim)."
+        )
+    return ch
+
+
+def _list_existing_uploads_by_title(yt, ch: dict) -> dict:
+    """Returns {normalized_title: video_id} for recent uploads on the verified channel."""
+    uploads_pl = (ch.get("contentDetails") or {}).get("relatedPlaylists", {}).get("uploads")
+    if not uploads_pl:
+        return {}
+    existing = {}
+    page_token = None
+    for _ in range(4):  # up to 200 recent videos
+        resp = yt.playlistItems().list(
+            part="snippet", playlistId=uploads_pl, maxResults=50, pageToken=page_token
+        ).execute()
+        for it in resp.get("items", []):
+            sn = it.get("snippet") or {}
+            t = (sn.get("title") or "").strip().lower()
+            vid = (sn.get("resourceId") or {}).get("videoId")
+            if t and vid:
+                existing[t] = vid
+        page_token = resp.get("nextPageToken")
+        if not page_token:
+            break
+    return existing
+
+
 def get_service(lang: str, interactive: bool = False):
     tok_path = TOKEN_MAP[lang]
+    if not tok_path.exists() and lang == "en" and TOKEN_MAP["es"].exists():
+        # Canal único @EinSofPolydim aloja ES y EN bajo el mismo OAuth token
+        tok_path = TOKEN_MAP["es"]
     creds = None
     if tok_path.exists():
         creds = Credentials.from_authorized_user_file(str(tok_path), SCOPES)
@@ -122,9 +217,66 @@ def get_service(lang: str, interactive: bool = False):
             creds.refresh(Request())
             tok_path.write_text(creds.to_json(), encoding="utf-8")
         elif interactive:
+            import http.server
+            import secrets
+            import time
+            import urllib.parse
             flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRETS), SCOPES)
-            print(f"[AUTH {lang.upper()}] En el navegador elegí el subcanal {'ESPAÑOL' if lang == 'es' else 'ENGLISH'} al autorizar.")
-            creds = flow.run_local_server(port=0, prompt="select_account consent", access_type="offline")
+            code_box = {}
+            expected_state = secrets.token_urlsafe(32)
+
+            class _CbHandler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                    if "error" in qs:
+                        code_box["error"] = qs["error"][0]
+                        self.send_response(400)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(b"<h2>Autorizacion cancelada o rechazada por el usuario.</h2>")
+                        return
+                    got_state = (qs.get("state") or [None])[0]
+                    if "code" in qs and got_state and secrets.compare_digest(got_state, expected_state):
+                        code_box["code"] = qs["code"][0]
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(b"<h2>Autorizacion YouTube OK. Ya podes cerrar esta pestana.</h2>")
+                    else:
+                        self.send_response(400)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.end_headers()
+                        self.wfile.write(b"<h2>Error OAuth: state invalido o codigo ausente.</h2>")
+                def log_message(self, fmt, *args):
+                    return
+
+            srv = http.server.HTTPServer(("127.0.0.1", 0), _CbHandler)
+            srv.timeout = 1.0
+            port = srv.server_address[1]
+            flow.redirect_uri = f"http://localhost:{port}/"
+            auth_url, _ = flow.authorization_url(
+                prompt="select_account consent",
+                access_type="offline",
+                state=expected_state,
+            )
+            print(f"[AUTH {lang.upper()}] Elegi polydim.einsof@gmail.com -> canal @EinSofPolydim y hace clic en Permitir.", flush=True)
+            print(f"OAUTH_URL={auth_url}", flush=True)
+            subprocess.Popen(
+                ["py", "-3.15", r"E:\email_AGY\tools\launch_profile.py", "--open", "einsof", auth_url],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            deadline = time.monotonic() + OAUTH_TIMEOUT_SEC
+            try:
+                while "code" not in code_box and "error" not in code_box:
+                    if time.monotonic() > deadline:
+                        raise TimeoutError(f"OAuth callback timeout tras {OAUTH_TIMEOUT_SEC}s sin autorizacion.")
+                    srv.handle_request()
+            finally:
+                srv.server_close()
+            if "error" in code_box:
+                raise RuntimeError(f"OAuth rechazado por Google/usuario: {code_box['error']}")
+            flow.fetch_token(code=code_box["code"])
+            creds = flow.credentials
             tok_path.write_text(creds.to_json(), encoding="utf-8")
         else:
             raise RuntimeError(f"Falta autorizar el subcanal '{lang}'. Ejecutá: py -3.15 {__file__} --auth {lang}")
@@ -244,24 +396,186 @@ def cmd_upload_weekly_series(lang: str, start_date: str, privacy: str, dry_run: 
     print(json.dumps(results, ensure_ascii=False, indent=2))
 
 
+def _video3_description(lang: str) -> str:
+    manifest_p = MVM_LAB_DIR / "video3_media_manifest.json"
+    ch_lines = ""
+    if manifest_p.exists():
+        mf = json.loads(manifest_p.read_text(encoding="utf-8"))
+        t = mf[lang]["timings"]
+        if lang == "es":
+            ch_lines = (
+                f"\nCapítulos:\n"
+                f"{t[0]['start_mmss']} Bloque 1 · Portada y camión 1D vs. hormigas digitales\n"
+                f"{t[3]['start_mmss']} Bloque 2 · Las 10 MVMs reales (everyday_mvms.py) y Stiefel\n"
+                f"{t[5]['start_mmss']} Bloque 3 · Benchmarks 1 y 2: latencia, tokens y 0.318 MB CPU\n"
+                f"{t[8]['start_mmss']} Bloque 4 · Benchmark 4 vs. Ollama CPU + alcance honesto\n"
+                f"{t[12]['start_mmss']} Bloque 5 · Red-Team 100% fail-closed, impacto y serie\n"
+            )
+        else:
+            ch_lines = (
+                f"\nChapters:\n"
+                f"{t[0]['start_mmss']} Block 1 · Cover & 1D text truck vs. digital ants\n"
+                f"{t[3]['start_mmss']} Block 2 · The 10 real MVMs (everyday_mvms.py) & Stiefel\n"
+                f"{t[5]['start_mmss']} Block 3 · Benchmarks 1 & 2: latency, tokens & 0.318 MB CPU\n"
+                f"{t[8]['start_mmss']} Block 4 · Benchmark 4 vs. CPU Ollama + honest scope\n"
+                f"{t[12]['start_mmss']} Block 5 · Red-Team 100% fail-closed, impact & series\n"
+            )
+    if lang == "es":
+        return (
+            "Nivel Alto: 10 MVMs (Micro Vector Models) reemplazan cadenas de texto JSON 1D por ruteo vectorial "
+            "sin tokens internos, dejando al LLM solo para redactar al humano.\n"
+            "Nivel Bajo (Silicio): 10 MVMs en CPU local (413.1 ms totales, 0.318 MB RAM pico, 0 tokens internos, "
+            "100% fail-closed 8/8) vs. baseline Ollama CPU en nodo LAN ALADIN (qwen3:1.7b 16,449.5 ms / "
+            "mathesis-quantum:1.5b 17,418.1 ms → 39.82x–42.16x; comparación cross-node entre ruteo St(4,64) y decodificación autorregresiva).\n"
+            f"{ch_lines}\n"
+            "Repo: https://github.com/AGT1973/POLYDIM_EinSof\n"
+            "DOI: https://doi.org/10.5281/zenodo.21209973\n"
+            "Autor: Ariel García Traba (Independent Research / POLYDIM-EinsofOS)."
+        )
+    return (
+        "High-Level: 10 MVMs (Micro Vector Models) replace 1D JSON text chains with zero-token vector routing, "
+        "reserving LLMs strictly for open-ended human prose.\n"
+        "Low-Level (Silicon): 10 MVMs on local CPU (413.1 ms total, 0.318 MB peak RAM, 0 internal tokens, "
+        "100% fail-closed 8/8) vs. ALADIN LAN CPU Ollama baseline (qwen3:1.7b 16,449.5 ms / "
+        "mathesis-quantum:1.5b 17,418.1 ms → 39.82x–42.16x; cross-node comparison of deterministic St(4,64) routing vs. autoregressive decoding).\n"
+        f"{ch_lines}\n"
+        "Repo: https://github.com/AGT1973/POLYDIM_EinSof\n"
+        "DOI: https://doi.org/10.5281/zenodo.21209973\n"
+        "Author: Ariel García Traba (Independent Research / POLYDIM-EinsofOS)."
+    )
+
+
+def cmd_set_existing_thumbs():
+    yt = get_service("es", interactive=True)
+    _verify_target_channel(yt)
+    results = []
+    for vid, key, tpath in EXISTING_LIVE_THUMBS:
+        if not tpath.exists():
+            raise FileNotFoundError(tpath)
+        resp = yt.thumbnails().set(
+            videoId=vid,
+            media_body=MediaFileUpload(str(tpath), mimetype="image/jpeg"),
+        ).execute()
+        results.append({
+            "key": key,
+            "video_id": vid,
+            "thumb": tpath.name,
+            "thumb_set": True,
+            "items_count": len(resp.get("items", [])),
+        })
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+
+
+def cmd_upload_video3(privacy: str, dry_run: bool):
+    yt = None if dry_run else get_service("es", interactive=True)
+    ch = None if dry_run else _verify_target_channel(yt)
+    existing_by_title = {} if dry_run else _list_existing_uploads_by_title(yt, ch)
+    ledger = _load_upload_ledger()
+    results = []
+    for item in VIDEO3_VIDEOS:
+        fpath = item["file"]
+        tpath = item["thumb"]
+        if not fpath.exists():
+            raise FileNotFoundError(fpath)
+        if not tpath.exists():
+            raise FileNotFoundError(tpath)
+        desc = _video3_description(item["lang"])
+        key = item["key"]
+        norm_title = item["title"][:100].strip().lower()
+
+        # Idempotency guard: skip duplicate videos().insert if already in ledger or channel uploads
+        prior_vid = (ledger.get(key) or {}).get("video_id") or existing_by_title.get(norm_title)
+        if not dry_run and prior_vid:
+            res = {
+                "video_id": prior_vid,
+                "url": f"https://youtu.be/{prior_vid}",
+                "skipped_duplicate": True,
+                "key": key,
+                "playlist_id": item["playlist_id"],
+            }
+            if not (ledger.get(key) or {}).get("thumb_set") and tpath.exists():
+                yt.thumbnails().set(
+                    videoId=prior_vid,
+                    media_body=MediaFileUpload(str(tpath), mimetype="image/jpeg"),
+                ).execute()
+                res["thumb_set"] = True
+            else:
+                res["thumb_set"] = True
+            if not (ledger.get(key) or {}).get("playlist_added"):
+                yt.playlistItems().insert(
+                    part="snippet",
+                    body={
+                        "snippet": {
+                            "playlistId": item["playlist_id"],
+                            "resourceId": {"kind": "youtube#video", "videoId": prior_vid},
+                        }
+                    },
+                ).execute()
+                res["playlist_added"] = True
+            else:
+                res["playlist_added"] = True
+            ledger[key] = res
+            _save_upload_ledger(ledger)
+            results.append(res)
+            continue
+
+        res = upload_video(
+            yt, item["lang"], fpath, item["title"], desc, item["tags"],
+            privacy=privacy, thumb_path=tpath, dry_run=dry_run,
+        )
+        res["key"] = key
+        res["playlist_id"] = item["playlist_id"]
+        if not dry_run and res.get("video_id"):
+            # Persist immediately after upload so a playlist failure cannot cause duplicate uploads on retry
+            ledger[key] = dict(res, playlist_added=False)
+            _save_upload_ledger(ledger)
+            yt.playlistItems().insert(
+                part="snippet",
+                body={
+                    "snippet": {
+                        "playlistId": item["playlist_id"],
+                        "resourceId": {"kind": "youtube#video", "videoId": res["video_id"]},
+                    }
+                },
+            ).execute()
+            res["playlist_added"] = True
+            ledger[key] = res
+            _save_upload_ledger(ledger)
+        results.append(res)
+    print(json.dumps(results, ensure_ascii=False, indent=2))
+
+
 def cmd_upload_all4(privacy: str, dry_run: bool):
     services = {}
+    verified = set()
+    ledger = _load_upload_ledger()
     results = []
     for item in PRINCIPAL_VIDEOS:
         fpath = item["file"]
         if not fpath.exists():
             raise FileNotFoundError(fpath)
         lang = item["lang"]
+        key = item["key"]
         yt = None
         if not dry_run:
             if lang not in services:
                 services[lang] = get_service(lang, interactive=False)
             yt = services[lang]
+            if lang not in verified:
+                _verify_target_channel(yt)
+                verified.add(lang)
+            prior_vid = (ledger.get(key) or {}).get("video_id")
+            if prior_vid:
+                results.append({"key": key, "video_id": prior_vid, "url": f"https://youtu.be/{prior_vid}", "skipped_duplicate": True})
+                continue
         res = upload_video(
             yt, lang, fpath, item["title"], item["desc"], item["tags"],
             privacy=privacy, thumb_path=item["thumb"], dry_run=dry_run,
         )
-        res["key"] = item["key"]
+        res["key"] = key
+        if not dry_run and res.get("video_id"):
+            ledger[key] = res
+            _save_upload_ledger(ledger)
         results.append(res)
     print(json.dumps(results, ensure_ascii=False, indent=2))
 
@@ -273,6 +587,8 @@ def main():
     ap.add_argument("--split-weekly", action="store_true")
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--upload-all4", action="store_true")
+    ap.add_argument("--set-existing-thumbs", action="store_true")
+    ap.add_argument("--upload-video3", action="store_true")
     ap.add_argument("--upload-weekly-series", action="store_true")
     ap.add_argument("--lang", choices=["es", "en"], default="es")
     ap.add_argument("--file")
@@ -301,6 +617,10 @@ def main():
         print(json.dumps(upload_video(yt, args.lang, Path(args.file), args.title, desc, tags, args.privacy, args.publish_at, tpath, args.dry_run), ensure_ascii=False, indent=2))
     elif args.upload_all4:
         cmd_upload_all4(args.privacy, args.dry_run)
+    elif args.set_existing_thumbs:
+        cmd_set_existing_thumbs()
+    elif args.upload_video3:
+        cmd_upload_video3(args.privacy, args.dry_run)
     elif args.upload_weekly_series:
         cmd_upload_weekly_series(args.lang, args.start_date, args.privacy, args.dry_run)
     else:
