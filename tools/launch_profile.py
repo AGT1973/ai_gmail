@@ -11,8 +11,11 @@ Uso:
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import time
+import urllib.request
 
 EXECUTABLES = {
     "Chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -158,6 +161,45 @@ def find_profile(query: str):
     return None
 
 
+def _detect_running_brave():
+    """Detect active Brave --user-data-dir and --remote-debugging-port on Windows."""
+    if os.name != "nt":
+        return None, None
+    try:
+        ps = (
+            "Get-CimInstance Win32_Process -Filter \"Name='brave.exe'\" | "
+            "Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' } | "
+            "Select-Object -ExpandProperty CommandLine"
+        )
+        out = subprocess.check_output(
+            ["powershell", "-NoProfile", "-Command", ps],
+            text=True,
+            errors="ignore",
+            timeout=5,
+        )
+        for line in out.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            m_dir = re.search(r'--user-data-dir=(?:"([^"]+)"|(\S+))', line)
+            m_port = re.search(r'--remote-debugging-port=(\d+)', line)
+            user_data_dir = (m_dir.group(1) or m_dir.group(2)) if m_dir else None
+            port = int(m_port.group(1)) if m_port else None
+            if user_data_dir or port:
+                return user_data_dir, port
+    except Exception:
+        pass
+    return None, None
+
+
+def _cdp_list_pages(port: int):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=2) as r:
+            return [t for t in json.loads(r.read().decode("utf-8", errors="ignore")) if t.get("type") == "page"]
+    except Exception:
+        return None
+
+
 def launch_profile(query: str, url: str = None):
     prof = find_profile(query)
     if not prof:
@@ -167,11 +209,58 @@ def launch_profile(query: str, url: str = None):
     if not os.path.exists(exe):
         print(f"ERROR: Ejecutable no encontrado: {exe}")
         sys.exit(1)
-    cmd = [exe, f"--profile-directory={prof['profile_dir']}"]
+
+    cmd = [exe]
+    cdp_port = None
+    before_ids = set()
+
+    if prof["browser"] == "Brave" and prof["profile_dir"] == "Default":
+        user_data_dir, cdp_port = _detect_running_brave()
+        if user_data_dir:
+            cmd.append(f"--user-data-dir={user_data_dir}")
+        elif os.path.isdir(r"E:\brave_debug_profile"):
+            cmd.append(r"--user-data-dir=E:\brave_debug_profile")
+        if cdp_port:
+            pages = _cdp_list_pages(cdp_port)
+            if pages is not None:
+                before_ids = {p.get("id") for p in pages}
+
+    cmd.append(f"--profile-directory={prof['profile_dir']}")
     if url:
         cmd.append(url)
-    subprocess.Popen(cmd, close_fds=True)
-    print(f"LAUNCHED: {prof['browser']} [{prof['profile_dir']}] ({prof['email']})" + (f" -> {url}" if url else ""))
+
+    popen_kwargs = {"close_fds": True}
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = (
+            subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+
+    subprocess.Popen(cmd, **popen_kwargs)
+
+    activated_title = None
+    if cdp_port and url:
+        for _ in range(15):
+            time.sleep(0.3)
+            pages = _cdp_list_pages(cdp_port) or []
+            new_pages = [p for p in pages if p.get("id") not in before_ids]
+            if new_pages:
+                target = new_pages[0]
+                try:
+                    urllib.request.urlopen(
+                        f"http://127.0.0.1:{cdp_port}/json/activate/{target['id']}",
+                        timeout=2,
+                    ).read()
+                except Exception:
+                    pass
+                activated_title = f"{target.get('title', '')} | {target.get('url', '')}"
+                break
+
+    print(
+        f"LAUNCHED: {prof['browser']} [{prof['profile_dir']}] ({prof['email']})"
+        + (f" -> {url}" if url else "")
+    )
+    if activated_title:
+        print(f"VERIFIED_TAB_ACTIVE: {activated_title}")
 
 
 def main():
