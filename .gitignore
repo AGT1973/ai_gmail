@@ -57,6 +57,8 @@ __pycache__/
 .venv/
 venv/
 *.log
+*.log.*
+alerts/*.bak
 node_modules/
 **/node_modules/
 
