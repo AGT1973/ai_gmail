@@ -85,4 +85,5 @@ outbox_arxiv_hal/*
 !outbox_arxiv_hal/*/
 outbox_arxiv_hal/*/*
 !outbox_arxiv_hal/*/*.tex
+outbox_alibaba/
 
