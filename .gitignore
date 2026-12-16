@@ -18,10 +18,13 @@ api_keys.json
 AGENTS.md
 .agents/
 DOCUMENTACION/SOTA/
+DOCUMENTACION/ALUMNOS/
+DOCUMENTACION/AUDITORIAS/
 DOCUMENTACION/*.json
 DOCUMENTACION/drive_access_granted_log.json
 DOCUMENTACION/*.png
 DOCUMENTACION/*.jpg
+tools/migrate_user_accounts_registry.py
 skills/
 skills/gmail_a2a/
 polydim_mail_cron.py
