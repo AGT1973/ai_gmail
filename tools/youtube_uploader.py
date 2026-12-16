@@ -346,7 +346,60 @@ def cmd_split_weekly():
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
-def upload_video(yt, lang: str, file_path: Path, title: str, description: str, tags: list, privacy: str, publish_at: str = None, thumb_path: Path = None, dry_run: bool = False):
+def _validate_upload_policy(title: str, description: str, allow_no_chapters: bool = False) -> None:
+    """Enforces e:\\YouTube\\diseños a tener en cuenta.md before any new YouTube upload."""
+    t_low = title.lower()
+    if any(ext in t_low for ext in (".mp4", ".mov", ".mkv", ".avi", ".webm")):
+        raise ValueError(f"Título inválido (contiene extensión de archivo): {title!r}")
+    if "<" in description or ">" in description:
+        raise ValueError("La descripción contiene '<' o '>' (YouTube API v3 los rechaza con invalidDescription; usá '≤'/'≥').")
+    if not allow_no_chapters and "0:00" not in description and "00:00" not in description:
+        raise ValueError(
+            "La descripción debe incluir capítulos manuales desde 0:00 (diseños a tener en cuenta.md §3). "
+            "Usá --allow-no-chapters solo para Shorts (<60s)."
+        )
+
+
+def _prepare_thumbnail_jpeg(thumb_path: Path) -> Path:
+    """Converts/resizes any PNG/JPG thumbnail to 1280x720 RGB JPEG (<2MB) for YouTube thumbnails.set."""
+    from PIL import Image
+    out_jpg = thumb_path.with_suffix(".yt_1280x720.jpg")
+    with Image.open(thumb_path) as im:
+        im = im.convert("RGB")
+        if im.size != (1280, 720):
+            im = im.resize((1280, 720), Image.Resampling.LANCZOS)
+        im.save(out_jpg, format="JPEG", quality=92, optimize=True)
+    return out_jpg
+
+
+STUDIO_UI_MANUAL_CHECKLIST = [
+    "1. Audiencia: API ya fijó selfDeclaredMadeForKids=False.",
+    "2. Doblaje automático IA: en YouTube Studio activar 'Revisión manual antes de publicar'.",
+    "3. Capítulos: capítulos manuales 0:00 incluidos en descripción; en Studio desmarcar 'Permitir capítulos automáticos'.",
+    "4. Conceptos automáticos y Ubicación: ubicación omitida vía API; en Studio desmarcar 'Conceptos automáticos'.",
+    "5. Notificar a suscriptores: controlado vía --notify-subscribers (False por defecto para demos/fuera de serie).",
+    "6. Visibilidad: --privacy por defecto 'unlisted'; revisar antes de pasar a 'public' o programar.",
+    "7. Remezclas (Shorts): en Studio dejar solo 'Permitir remezclas de audio' o desactivar video.",
+    "8. Detección de semejanza: revisar en Studio > Detección de contenido.",
+    "9. Pantallas finales: en Studio > Editor > Pantallas finales agregar video recomendado + Suscribirse.",
+]
+
+
+def upload_video(
+    yt,
+    lang: str,
+    file_path: Path,
+    title: str,
+    description: str,
+    tags: list,
+    privacy: str,
+    publish_at: str = None,
+    thumb_path: Path = None,
+    dry_run: bool = False,
+    notify_subscribers: bool = False,
+    allow_no_chapters: bool = False,
+):
+    _validate_upload_policy(title, description, allow_no_chapters=allow_no_chapters)
     body = {
         "snippet": {
             "title": title[:100],
@@ -359,23 +412,42 @@ def upload_video(yt, lang: str, file_path: Path, title: str, description: str, t
         "status": {
             "privacyStatus": "private" if publish_at else privacy,
             "selfDeclaredMadeForKids": False,
+            "embeddable": True,
+            "publicStatsViewable": True,
+            "license": "youtube",
         },
     }
     if publish_at:
         body["status"]["publishAt"] = publish_at
     if dry_run:
-        return {"dry_run": True, "file": str(file_path), "thumb": str(thumb_path) if thumb_path else None, "size": file_path.stat().st_size, "body": body}
+        return {
+            "dry_run": True,
+            "file": str(file_path),
+            "thumb": str(thumb_path) if thumb_path else None,
+            "size": file_path.stat().st_size,
+            "notifySubscribers": notify_subscribers,
+            "body": body,
+            "studio_ui_manual_checklist": STUDIO_UI_MANUAL_CHECKLIST,
+        }
     media = MediaFileUpload(str(file_path), chunksize=4 * 1024 * 1024, resumable=True, mimetype="video/mp4")
-    req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=media, notifySubscribers=notify_subscribers)
     resp = None
     while resp is None:
         _, resp = req.next_chunk()
     vid = resp.get("id")
     thumb_ok = False
     if vid and thumb_path and thumb_path.exists():
-        yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(thumb_path), mimetype="image/jpeg")).execute()
+        jpg_path = thumb_path if thumb_path.suffix.lower() in (".jpg", ".jpeg") else _prepare_thumbnail_jpeg(thumb_path)
+        yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(jpg_path), mimetype="image/jpeg")).execute()
         thumb_ok = True
-    return {"video_id": vid, "url": f"https://youtu.be/{vid}", "thumb_set": thumb_ok, "status": resp.get("status")}
+    return {
+        "video_id": vid,
+        "url": f"https://youtu.be/{vid}",
+        "thumb_set": thumb_ok,
+        "notifySubscribers": notify_subscribers,
+        "status": resp.get("status"),
+        "studio_ui_manual_checklist": STUDIO_UI_MANUAL_CHECKLIST,
+    }
 
 
 def cmd_upload_weekly_series(lang: str, start_date: str, privacy: str, dry_run: bool):
@@ -597,6 +669,11 @@ def main():
     ap.add_argument("--privacy", choices=["private", "unlisted", "public"], default="unlisted")
     ap.add_argument("--publish-at")
     ap.add_argument("--thumb")
+    ap.add_argument("--tags", help="Lista de tags separada por coma")
+    ap.add_argument("--playlist-id", help="Playlist ID (default según --lang, o 'none' para omitir)")
+    ap.add_argument("--ledger-key", help="Clave opcional para persistir en youtube_upload_ledger.json")
+    ap.add_argument("--notify-subscribers", action="store_true", help="Notificar suscriptores al publicar (default: False)")
+    ap.add_argument("--allow-no-chapters", action="store_true", help="Permitir descripción sin capítulos 0:00 (solo Shorts)")
     ap.add_argument("--start-date", default="2026-12-14")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -612,9 +689,30 @@ def main():
             raise SystemExit("--upload requiere --file y --title")
         desc = Path(args.desc_file).read_text(encoding="utf-8") if args.desc_file else args.title
         yt = None if args.dry_run else get_service(args.lang, interactive=False)
-        tags = ["POLYDIM", "PMTP", "AI"] if args.lang == "en" else ["POLYDIM", "PMTP", "IA"]
+        if not args.dry_run:
+            _verify_target_channel(yt)
+        tags = [t.strip() for t in args.tags.split(",") if t.strip()] if args.tags else (["POLYDIM", "PMTP", "AI"] if args.lang == "en" else ["POLYDIM", "PMTP", "IA"])
         tpath = Path(args.thumb) if args.thumb else None
-        print(json.dumps(upload_video(yt, args.lang, Path(args.file), args.title, desc, tags, args.privacy, args.publish_at, tpath, args.dry_run), ensure_ascii=False, indent=2))
+        res = upload_video(
+            yt, args.lang, Path(args.file), args.title, desc, tags, args.privacy,
+            args.publish_at, tpath, args.dry_run,
+            notify_subscribers=args.notify_subscribers,
+            allow_no_chapters=args.allow_no_chapters,
+        )
+        pl_id = None if args.playlist_id == "none" else (args.playlist_id or PLAYLIST_IDS.get(args.lang))
+        if not args.dry_run and res.get("video_id") and pl_id:
+            yt.playlistItems().insert(
+                part="snippet",
+                body={"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": res["video_id"]}}},
+            ).execute()
+            res["playlist_id"] = pl_id
+            res["playlist_added"] = True
+        if not args.dry_run and res.get("video_id") and args.ledger_key:
+            ledger = _load_upload_ledger()
+            res["key"] = args.ledger_key
+            ledger[args.ledger_key] = res
+            _save_upload_ledger(ledger)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
     elif args.upload_all4:
         cmd_upload_all4(args.privacy, args.dry_run)
     elif args.set_existing_thumbs:
