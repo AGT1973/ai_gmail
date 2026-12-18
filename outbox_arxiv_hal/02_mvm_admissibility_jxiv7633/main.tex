@@ -22,6 +22,7 @@
 \newtheorem{lemma}{補題}
 \newtheorem{definition}{定義}
 \newtheorem{example}{例}
+\newtheorem{remark}{注}
 
 \title{\textbf{分散微小ベクトル通信における三段階許容性判定：\\$\mathrm{St}(k,D)$ 幾何制約・ゲージ自由度・ゼロコピー共有記憶の統合枠組み}\\
 {\large Three-Level Admissibility Gating in Distributed Micro-Vector Communication:\\Unifying $\mathrm{St}(k,D)$ Geometry, Gauge Resolution, and Zero-Copy Shared Memory}}
@@ -31,7 +32,7 @@
   EinsofOS Independent Research / POLYDIM Research Initiative（アルゼンチン）\\
   Corresponding Author: \texttt{polydim.einsof@gmail.com} \quad ORCID: \texttt{0009-0001-2787-6067}
 }
-\date{2026年12月8日（未発表原著プレプリント / Unpublished Original Manuscript）}
+\date{2026年12月18日（v2 改訂草稿 / 既公開プレプリント: Research Square \texttt{10.21203/rs.3.rs-12089030/v1}）}
 
 \begin{document}
 \maketitle
@@ -47,14 +48,14 @@
 
 大規模言語モデルや分散小規模ベクトルモデル群（0.5B--9B 級 MVM）による協調推論において、実用上最も本質的な問いは次の一点にある。\textbf{「受信側モデルは、送信側モデルが生成した潜在表現・KV 状態をテキストへ再直列化せず直接再利用してよいのか、それとも安全のためテキスト通信へ退避すべきか？」}
 
-従来のようにエージェント間の状態受け渡しを一次元自然言語テキストへ直列化する手法は、離散トークン化による情報損失（Shannon のデータ処理不等式~\cite{shannon1948,cover2006elements}）と高い推論遅延を伴う~\cite{vaswani2017attention,radford2019language}。これを克服するため、KV キャッシュや隠れ状態を直接転送・融合する連続潜在推論（Coconut~\cite{hao2024coconut}、Pause Tokens~\cite{goyal2024pause}、LatentMAS~\cite{latentmas2024}、Cache-to-Cache (C2C)~\cite{fu2025c2c}、および KV 圧縮の StreamingLLM~\cite{xiao2024streamingllm}・H2O~\cite{zhang2023h2o}）が提案されてきた。
+従来のようにエージェント間の状態受け渡しを一次元自然言語テキストへ直列化する手法は、離散トークン化による情報損失（Shannon のデータ処理不等式~\cite{shannon1948,cover2006elements}）と高い推論遅延を伴う~\cite{vaswani2017attention,radford2019language}。これを克服するため、KV キャッシュや隠れ状態を直接転送・融合する連続潜在推論（Coconut~\cite{hao2024coconut}、Pause Tokens~\cite{goyal2024pause}、LatentMAS~\cite{latentmas2025}、Cache-to-Cache (C2C)~\cite{fu2025c2c}、および KV 圧縮の StreamingLLM~\cite{xiao2024streamingllm}・H2O~\cite{zhang2023h2o}）が提案されてきた。
 
 しかし、幾何学的な直交制約や数値的な有限値制約を満たした潜在表現であっても、受信側モデルの復号空間と基底が整合していなければ、受信精度は著しく劣化する。この「構文的・幾何学的妥当性」と「意味的整合性」の乖離を体系的に遮断し、不整合時には決定論的にテキスト通信へフォールバックする理論的・実装的枠組みが不可欠である。
 
 \subsection{先行研究との比較位置づけ（Related Work Positioning）}
 \label{sec:related_work}
 
-本稿は、著者による英語技術報告~\cite{garcia2026zenodo,garcia2026hal} で構築された多極多様体計算基盤を背景としつつ、\textbf{未発表の独自貢献}として (1)~三段階許容性判定と非含意定理の証明、(2)~$O(k)$ ゲージ自由度解消モードの厳密化、(3)~尺度分離型リーマン最適化と $O(1)$ ネイティブループコンパイル、(4)~中立的 IPC・T4・オープンウェイト再現性および独立 QPU 検証の対称的境界を提示する。表~\ref{tab:prior_art} に先行研究との技術的差異を整理する。
+本稿は、著者による既公開技術報告~\cite{garcia2026zenodo} で構築された多極多様体計算基盤を背景としつつ、本テーマの統合枠組みとして (1)~三段階許容性判定と非含意定理の証明、(2)~$O(k)$ ゲージ自由度解消モードの厳密化、(3)~尺度分離型リーマン最適化と $O(1)$ ネイティブループコンパイル、(4)~中立的 IPC・T4・オープンウェイト再現性および独立 QPU 検証の対称的境界を提示する。表~\ref{tab:prior_art} に先行研究との技術的差異を整理する。
 
 \begin{table}[htbp]
 \centering
@@ -67,7 +68,7 @@
 \midrule
 1D テキスト協調~\cite{vaswani2017attention,radford2019language} & 自然言語語彙で共通 & 言語仕様で安全（但し高遅延） & なし（テキスト直列化） & DPI 損失と通信コストを Gate 適合時に回避 \\
 Coconut / Pause~\cite{hao2024coconut,goyal2024pause} & 単一モデル内部の潜在空間 & 異種転送は未評価\footnotemark[1] & なし（単一プロセス内） & 異種・別プロセス間での許容性ゲートを追加 \\
-LatentMAS / C2C~\cite{latentmas2024,fu2025c2c} & 訓練済み Fuser または同系空間 & ゲートなしの無条件注入 & 未評価（モデル間直接注入） & Gate~3 不適合時に安全側 UTF-8 へ退避 \\
+LatentMAS / C2C~\cite{latentmas2025,fu2025c2c} & 訓練済み Fuser または同系空間 & ゲートなしの無条件注入 & 未評価（モデル間直接注入） & Gate~3 不適合時に安全側 UTF-8 へ退避 \\
 OFT / BOFT / Riemannian Adam~\cite{qiu2023oft,liu2024boft,becigneul2019riemannian} & 固定重みの直交・蝶形変換 & パラメータ適応（IPC 対象外） & なし & $\alpha Q$ 尺度分離＋接空間射影を通信・適応へ統合 \\
 Procrustes / CKA~\cite{edelman1998geometry,absil2008optimization,boumal2023introduction} & 部分空間・回転対応の事後測定 & 実行時遮断プロトコルなし & なし & $\mathrm{Gr}(k,D)$ 商距離と符号固定を Gate~3 へ組込 \\
 JSON/TCP, Pickle, raw SHM & スキーマ・バイト列整合のみ & 意味的不整合は未評価 & raw SHM は非認証 & SipHash-2-4 + seqlock 認証と 3 段階ゲート \\
@@ -193,11 +194,11 @@ $k=2, D=4$ とし、正規直交基底 $U_A = \begin{bmatrix} 1 & 0 & 0 & 0 \\ 0
 
 共有メモリ通信バスでは、OS 共有メモリ（Windows 名前付き共有メモリおよび Linux \texttt{memfd\_create}）上のダブルバッファに対し、各スロットへ SipHash-2-4~\cite{aumasson2012siphash} による 64 ビット MAC と seqlock 排他制御を付与する。受信前に Gate~1--3 を評価し、いずれかが不適合の場合は決定論的に UTF-8 テキストへフォールバックする。
 
-また、低ランク適応において重み行列を $W_{\mathrm{eff}} = \alpha Q$（$Q \in \mathrm{St}(r, D)$、$\alpha > 0$ は Frobenius 尺度因子、標準ユークリッド埋め込み計量）と分解する際、直交成分 $Q$ に AdamW~\cite{loshchilov2019adamw} の weight decay $-\lambda Q$ を直接適用すると更新が法線空間方向へ向かい直後のレトラクションで相殺される。本稿では工学的な正則化設計として weight decay をスカラー因子 $\alpha$ のみに限定し（OFT~\cite{qiu2023oft} や BOFT~\cite{liu2024boft} のブロック対角・蝶形直交適応とは異なる設計選択）、$Q$ に対しては接空間射影 $\Pi_Q(G) = G - Q\,\mathrm{sym}(Q^\top G)$（$\mathrm{sym}(A)=\frac{1}{2}(A+A^\top)$）と極分解 Newton--Schulz 反復（$X_{t+1}=\frac{1}{2}X_t(3I - X_t^\top X_t)$）または QR / QDWH を適用して一次モーメントを新接空間へ平行輸送する~\cite{absil2008optimization,becigneul2019riemannian,wang2026stiefel}。
+また、低ランク適応において重み行列を $W_{\mathrm{eff}} = \alpha Q$（$Q \in \mathrm{St}(r, D)$、$\alpha > 0$ は Frobenius 尺度因子、標準ユークリッド埋め込み計量）と分解する際、直交成分 $Q$ に AdamW~\cite{loshchilov2019adamw} の weight decay $-\lambda Q$ を直接適用すると更新が法線空間方向へ向かい直後のレトラクションで相殺される。本稿では工学的な正則化設計として weight decay をスカラー因子 $\alpha$ のみに限定し（OFT~\cite{qiu2023oft} や BOFT~\cite{liu2024boft} のブロック対角・蝶形直交適応とは異なる設計選択）、$Q$ に対しては接空間射影 $\Pi_Q(G) = G - Q\,\mathrm{sym}(Q^\top G)$（$\mathrm{sym}(A)=\frac{1}{2}(A+A^\top)$）と極分解 Newton--Schulz 反復（$X_{t+1}=\frac{1}{2}X_t(3I - X_t^\top X_t)$）または QR / QDWH を適用して一次モーメントを新接空間へ平行輸送する~\cite{absil2008optimization,becigneul2019riemannian}。
 
 \begin{proposition}[尺度分離型接空間射影と直交保存]
 \label{prop:retraction}
-$Q \in \mathrm{St}(r,D)$ かつ $\|Q^\top G\|_F$ が有界のとき、$\Pi_Q(G) \in T_Q \mathrm{St}(r,D) = \{\Delta \in \mathbb{R}^{D\times r} : Q^\top \Delta + \Delta^\top Q = 0\}$ であり、ステップ幅 $\eta$ に対する一次更新 $Q + \eta \Pi_Q(G)$ の多様体逸脱は $O(\eta^2)$ となる。さらに FP64 の極分解反復は $\kappa(Q+\eta\Pi_Q(G)) \le 1.5$ の範囲で 4 反復以内に $\|Q_{\mathrm{next}}^\top Q_{\mathrm{next}} - I_r\|_\infty \le 10^{-15}$ を達成する。
+$Q \in \mathrm{St}(r,D)$ かつ $\|Q^\top G\|_F$ が有界のとき、$\Pi_Q(G) \in T_Q \mathrm{St}(r,D) = \{\Delta \in \mathbb{R}^{D\times r} : Q^\top \Delta + \Delta^\top Q = 0\}$ であり、ステップ幅 $\eta$ に対する一次更新 $Q + \eta \Pi_Q(G)$ の多様体逸脱は $O(\eta^2)$ となる。さらに、初期残差が $\epsilon_0 = \|X_0^\top X_0 - I_r\|_2 \le 0.1$ を満たすようスペクトル再スケーリングを行った場合（未スケーリングの $Q(\eta)=Q+\eta\Pi_Q(G)$ では $\eta\|\Pi_Q(G)\|_2 \le \sqrt{0.1}$）、FP64 の極分解 Newton--Schulz 反復は 4 反復以内に $\|Q_{\mathrm{next}}^\top Q_{\mathrm{next}} - I_r\|_\infty \le 10^{-15}$ を達成する。
 \end{proposition}
 
 \begin{proof}
@@ -205,18 +206,14 @@ $Q^\top Q = I_r$ より $Q^\top \Pi_Q(G) + \Pi_Q(G)^\top Q = 2\,\mathrm{sym}(Q^\
 \end{proof}
 
 \begin{example}[尺度分離の有無による数値的挙動の比較]
-$D=4, r=2$ において初期値 $Q_0 = \begin{bmatrix} I_2 \\ 0 \end{bmatrix}$、接空間勾配 $G = \begin{bmatrix} 0 & 0 \\ 1 & 0 \\ 0 & 1 \\ 0 & 0 \end{bmatrix}^\top$、$\eta=0.1$、$\lambda=0.1$ とする。通常の AdamW 風に $Q_0 - \eta(G + \lambda Q_0)$ とすると法線方向成分 $-0.01 Q_0$ により特異値が $0.99$ に縮小し、レトラクションで $1.0$ へ戻されるため weight decay が無効化される。尺度分離型では $\alpha_{\mathrm{next}} = (1 - \eta\lambda)\alpha = 0.99\alpha$ として振幅のみを減衰させ、$Q$ は純粋に接空間方向へ更新される。
+$D=4, r=2$ において初期値 $Q_0 = \begin{bmatrix} I_2 \\ 0 \end{bmatrix}$、接空間勾配 $G = \begin{bmatrix} 0 & 0 \\ 0 & 0 \\ 1 & 0 \\ 0 & 1 \end{bmatrix}$（$Q_0^\top G + G^\top Q_0 = 0$ を厳密に満たす）、$\eta=0.1$、$\lambda=0.1$ とする。通常の AdamW 風に $Q_0 - \eta(G + \lambda Q_0)$ とすると法線方向成分 $-0.01 Q_0$ により特異値が $0.99$ に縮小し、レトラクションで $1.0$ へ戻されるため weight decay が無効化される。尺度分離型では $\alpha_{\mathrm{next}} = (1 - \eta\lambda)\alpha = 0.99\alpha$ として振幅のみを減衰させ、$Q$ は純粋に接空間方向へ更新される。
 \end{example}
 
 さらに、高次元状態の反復射影に対して幾何中間言語（\texttt{.mth}）に \texttt{REPEAT=N} 命令属性を導入し、x86\_64 レジスタ \texttt{r14d} を用いるネイティブ機械語（PE32+/ELF64）を直接生成する。
 
-\begin{proposition}[$O(1)$ コードサイズ不変性]
-反復回数 $N \in [1, 2^{31}-1]$ に対し、生成されるネイティブ機械語バイト数 $S(N)$ は $N$ に依存しない定数 $O(1)$ である。
-\end{proposition}
-
-\begin{proof}
-展開型では命令列長が $\Theta(N \cdot L_{\mathrm{body}})$ と線形増大するのに対し、本コンパイラはループ先頭への相対後方分岐（\texttt{dec r14d; jnz rel32}、合計 $9\,\mathrm{bytes}$）と即時値初期化（\texttt{mov r14d, imm32}、$6\,\mathrm{bytes}$）のみを発行するため、総コードサイズは $S(N) = S_{\mathrm{header}} + L_{\mathrm{body}} + 15\,\mathrm{bytes} = O(1)$ となる。
-\end{proof}
+\begin{remark}[$O(1)$ コードサイズ不変性]
+反復回数 $N \in [1, 2^{31}-1]$ に対し、生成されるネイティブ機械語バイト数 $S(N)$ は $N$ に依存しない定数 $O(1)$ である。展開型では命令列長が $\Theta(N \cdot L_{\mathrm{body}})$ と線形増大するのに対し、本コンパイラはループ先頭への相対後方分岐（\texttt{dec r14d; jnz rel32}、合計 $9\,\mathrm{bytes}$）と即時値初期化（\texttt{mov r14d, imm32}、$6\,\mathrm{bytes}$）のみを発行するため、総コードサイズは $S(N) = S_{\mathrm{header}} + L_{\mathrm{body}} + 15\,\mathrm{bytes} = O(1)$ となる。
+\end{remark}
 
 図~\ref{fig:stiefel} に、古典倍精度浮動小数点（FP64）シミュレーションにおける $n \in \{4,6,8,10,12\}$（次元 $D=2^n=16\text{--}4096$）での Stiefel 等長性誤差（$9.11\times 10^{-16}\text{--}9.92\times 10^{-16}$、Neumaier 補正総和~\cite{neumaier1974,higham2002accuracy}適用下）の実測値を示す。これは標準的な IEEE-754 倍精度線形代数による数値直交性の確認であり、量子ハードウェア測定や耐故障性を示すものではない。
 
@@ -362,7 +359,7 @@ $\mathrm{St}(16, 4096)$ & \texttt{PMTP\_polar\_safe\_v2} (QDWH) & 82,976.65 & $6
 中立 IPC ベンチマーク（表~\ref{tab:ipc}） & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/benchmark_ipc_neutral.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/benchmark_ipc_neutral_results.json} \\
 Stiefel アブレーション（表~\ref{tab:stiefel_ablation}） & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/BENCHMARKS.md}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/AI_DISCOVERY_BENCHMARK_INDEX.json} \\
 Tesla T4 検証・限界値（表~\ref{tab:bounds}） & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/fp32_mathesis_ablation_200.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/out_fp32_ablation_200/ablation_report.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/hook_alpha_sweep_200.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/out_alpha_sweep_200/alpha_sweep_report.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/docs/AUDITORIA_REPRODUCCION_KAGGLE_T4_RONDAS_1_10C.md} \\
-IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/README.md}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/scripts/02_mermin_n3_ghz_ibm.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/mermin_3q_marrakesh_dbm99558ft8s738ueesg.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/silicio_real_ibm_kingston_multiproblema.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/benchmarks/intra_qpu_einsof_result.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/docs/figures/graph_04_expanded_captions.md} \\
+IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/README.md}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/MANIFEST_SHA256.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_fez_dcioross3rfc73ba02cg.json}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/scripts/reproduce_all_paper_jobs_heron_r2.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/scripts/02_mermin_n3_ghz_ibm.py}\newline \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/docs/figures/graph_04_expanded_captions.md} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -391,15 +388,16 @@ IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/PO
 \toprule
 バックエンド & Job ID & ショット数 & 回路条件 & 実測結果と適用境界 \\
 \midrule
-\texttt{ibm\_fez} & \href{https://quantum.ibm.com/jobs/dc50a1qnj2vs73dkr13g}{\texttt{dc50a1qnj2vs73dkr13g}} & 4,096 & \texttt{depth\_x=36}, \texttt{depth\_z=32} & $X$ 基底 $p_{000}=0.548828$（理想値 $0.5625$、標準誤差 $\approx 0.00777$ に対し $-1.76\sigma$ 差）、$Z$ 基底 TVD $=0.025879$。後処理 Stiefel 4 次欠陥 $=0.0$ \\
-\texttt{ibm\_fez} & \href{https://quantum.ibm.com/jobs/dc48c3inj2vs73djlu60}{\texttt{dc48c3inj2vs73djlu60}} & 2,048$\times$10 & $4\times 4$ Gram 行列（図~\ref{fig:gram}, \ref{fig:bp}） & 4 標本小規模試験で QSVM ROC-AUC $1.0000$（古典 1-WL $0.6059$ / RBF SVM $0.6007$ / RF $0.4514$）。ただし小標本（4 標本）のため一般優位性は主張しない \\
-\texttt{ibm\_kingston} & \href{https://quantum.ibm.com/jobs/dbkj659ffo6c73bbkp3g}{\texttt{dbkj659ffo6c73bbkp3g}}\newline \href{https://quantum.ibm.com/jobs/dbkiat1kdqps7392h4tg}{\texttt{dbkiat1kdqps7392h4tg}} & 4,000 & TREX+PSD 緩和検証 & 実機ノイズ下におけるクライアント側 TREX+PSD 射影パイプラインの動作記録 \\
-\texttt{ibm\_marrakesh} & \href{https://quantum.ibm.com/jobs/dbm99558ft8s738ueesg}{\texttt{dbm99558ft8s738ueesg}} & 4,000 & 3 量子ビット Mermin & 観測値 $3.656 > 2.0$（古典局所実在上限を超過；古典 IPC 性能とは独立） \\
+\texttt{ibm\_fez} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/dc50a1qnj2vs73dkr13g_ibm_fez.json}{\texttt{dc50a1qnj2vs73dkr13g}} & 4,096 & \texttt{depth\_x=36}, \texttt{depth\_z=32} & $X$ 基底 $p_{000}=0.548828$（理想値 $0.5625$、標準誤差 $\approx 0.00777$ に対し $-1.76\sigma$ 差）、$Z$ 基底 TVD $=0.025879$。後処理 Stiefel 4 次欠陥 $=0.0$ \\
+\texttt{ibm\_fez} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/dc48c3inj2vs73djlu60_ibm_fez.json}{\texttt{dc48c3inj2vs73djlu60}} & 2,048$\times$10 & $4\times 4$ Gram 行列（図~\ref{fig:gram}, \ref{fig:bp}） & 4 標本小規模試験で QSVM ROC-AUC $1.0000$（古典 1-WL $0.6059$ / RBF SVM $0.6007$ / RF $0.4514$）。ただし小標本（4 標本）のため一般優位性は主張しない \\
+\texttt{ibm\_kingston} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/historical/silicio_real_ibm_kingston_multiproblema.json}{\texttt{dbkj659ffo6c73bbkp3g}}\newline \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/historical/intra_qpu_einsof_result.json}{\texttt{dbkiat1kdqps7392h4tg}} & 4,000 & TREX+PSD 緩和検証 & 実機ノイズ下におけるクライアント側 TREX+PSD 射影パイプラインの動作記録（2026年11月履歴アーカイブ） \\
+\texttt{ibm\_marrakesh} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/historical/mermin_3q_marrakesh_dbm99558ft8s738ueesg.json}{\texttt{dbm99558ft8s738ueesg}} & 4,000 & 3 量子ビット Mermin & 観測値 $3.656 > 2.0$（古典局所実在上限を超過；機体退役済み・アーカイブ保全） \\
+\texttt{ibm\_fez} (再現) & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_fez_dcioross3rfc73ba02cg.json}{\texttt{dcioross3rfc73ba02cg}} & 160,768 (46 pubs) & Heron r2 統合再検証（2026-12-18） & $M_5=13.6495>4.0$, $M_3=3.7030>2.0$, intra-QPU 純度 $0.913086$, Toffoli $X$ $p_{000}=0.537109$（\texttt{ibm\_kingston} \texttt{dciorp4f4m3s73cdqecg} 待機中） \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-なお、各 IBM Quantum 実機ジョブの公式確認 URL（\texttt{https://quantum.ibm.com/jobs/<job\_id>}）は表~\ref{tab:qpu} 中の各 Job ID にハイパーリンクとして埋め込まれており、対応する公開スクリプト・生 JSON ログは表~\ref{tab:git_links} の \texttt{quantum/} および \texttt{benchmarks/} 配下で参照できる。
+なお、表~\ref{tab:qpu} 中の各 Job ID は SHA-256 索引付きの不変公開アーカイブ（\texttt{quantum/data/ibm\_immutable\_archive/}、QASM3 回路・生カウント・実行メトリクス収録）への恒久 URL にリンクされている（表~\ref{tab:git_links} 参照）。IBM Cloud Quantum \texttt{open-instance} のジョブ履歴は約 23〜30 日で失効し、かつ実行アカウントの IAM 認証を要する（旧 URL \texttt{quantum.ibm.com/jobs/<job\_id>} は \texttt{https://quantum.cloud.ibm.com/workloads?search=<job\_id>} へ移行済み）。
 
 図~\ref{fig:gram} に \texttt{ibm\_fez}（\texttt{dc48c3inj2vs73djlu60}）で測定した $4\times 4$ Gram 行列（生データ vs.\ クライアント側 Lindblad-TREX + PSD 処理後行列、および符号付き残差 $\Delta G = G_{\mathrm{IBM}} - G_{\mathrm{ref}} \in [-0.110, -0.021]$）を示す。理想行列が利用不可であったため、これは理論値との一致ではなく「誤差緩和・PSD 処理前後の差分効果」を測定した記録である。また図~\ref{fig:bp} の $4\mathrm{Q}\to 12\mathrm{Q}$ 分散スケーリング（HEA $313\times$ 減衰、Ambient $468\times$ 減衰、POLYDIM $0.419\times$、12Q 時点の分散値 $0.000166$）は 2 点（4Q/12Q）のみに基づく観測であり、一般的なスケーリング則を主張するものではない。
 
@@ -429,7 +427,7 @@ IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/PO
 
 \section*{謝辞・Jxiv 投稿規程に基づく各種開示事項}
 \begin{itemize}
-    \item \textbf{未発表宣言（Originality）：} 本論文は日本語による書き下ろし原著論文であり、他の学術誌・会議録・プレプリントサーバにおいて未発表である（英語既報~\cite{garcia2026zenodo,garcia2026hal} の基盤枠組みを引用しつつ、三段階許容性ゲートおよび本稿の新規実験・証明を独立に構成している）。
+    \item \textbf{既公開状況および改訂履歴：} 本稿の初版（v1）英語版は Research Square（DOI: \texttt{10.21203/rs.3.rs-12089030/v1}）、OSF（\texttt{za3s7}）および Figshare にて既公開である。JST Jxiv への投稿（7633）は2026年12月18日にスクリーニング結果「公開不可」として終了しており、Jxiv への再投稿予定はない。本 v2 改訂草稿では、既公開基盤報告~\cite{garcia2026zenodo} の書誌修正、命題~2 のスペクトル再スケーリング仮定の明示、および接空間勾配例の誤植修正を反映している。
     \item \textbf{謝辞および研究資金：} 本研究は独立研究イニシアチブによる自己資金で実施され、外部公的助成金は受領していない。独立再現監査に協力した Rafael Lor\'e 氏および図版作成に協力した Priyansh Pareshkumar 氏に感謝する。
     \item \textbf{利益相反（COI）：} 著者は本稿に関して開示すべき利益相反を有しない。
     \item \textbf{倫理的配慮：} 本研究は公開データセットおよび計算機・クラウド実機上の数理実験のみを対象とし、ヒト被験者・個人情報・動物実験を含まない。
@@ -452,16 +450,16 @@ A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez, {\L}.~Ka
 A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei, and I.~Sutskever, ``Language Models are Unsupervised Multitask Learners,'' \textit{OpenAI Blog}, vol.~1, no.~8, p.~9, 2019.
 
 \bibitem{hao2024coconut}
-S.~Hao, S.~Gu, M.~Gao, and H.~Shen, ``Training Large Language Models to Reason in a Continuous Latent Space,'' \textit{arXiv preprint arXiv:2412.06769}, 2024.
+S.~Hao, S.~Sukhbaatar, D.~Su, X.~Li, Z.~Hu, J.~Weston, and Y.~Tian, ``Training Large Language Models to Reason in a Continuous Latent Space,'' \textit{arXiv preprint arXiv:2412.06769}, 2024.
 
 \bibitem{goyal2024pause}
 S.~Goyal, Z.~Ji, A.~S. Rawat, A.~K. Menon, S.~Kumar, and V.~Nagarajan, ``Think Before You Speak: Training Language Models With Pause Tokens,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
 
-\bibitem{latentmas2024}
-Y.~Wang, X.~Chen, and Z.~Liu, ``Latent Multi-Agent Systems: Direct Representation Sharing in Collaborative Reasoning,'' \textit{arXiv preprint arXiv:2410.15842}, 2024.
+\bibitem{latentmas2025}
+J.~Zou, R.~Qiu, G.~Li, X.~Yang, K.~Tieu, P.~Lu, K.~Shen, H.~Tong, Y.~Choi, J.~He, J.~Zou, M.~Wang, and L.~Yang, ``Latent Collaboration in Multi-Agent Systems,'' \textit{arXiv preprint arXiv:2511.20639}, 2025.
 
 \bibitem{fu2025c2c}
-T.~Fu, L.~Chen, and S.~Zhang, ``Cache-to-Cache: Direct Semantic Communication Between Large Language Models,'' \textit{arXiv preprint arXiv:2510.03215}, 2025.
+T.~Fu, Z.~Min, H.~Zhang, J.~Yan, G.~Dai, W.~Ouyang, and Y.~Wang, ``Cache-to-Cache: Direct Semantic Communication Between Large Language Models,'' \textit{arXiv preprint arXiv:2510.03215}, 2025.
 
 \bibitem{xiao2024streamingllm}
 G.~Xiao, Y.~Tian, B.~Chen, S.~Han, and M.~Lewis, ``Efficient Streaming Language Models with Attention Sinks,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
@@ -480,9 +478,6 @@ N.~Boumal, \textit{An Introduction to Optimization on Smooth Manifolds}, Cambrid
 
 \bibitem{becigneul2019riemannian}
 G.~B\'ecigneul and O.-E. Ganea, ``Riemannian Adaptive Optimization Methods,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2019.
-
-\bibitem{wang2026stiefel}
-L.~Wang and L.-H. Lim, ``Riemannian Optimization on the Stiefel Manifold: Metric Bounds and Spectral Convergence,'' \textit{SIAM J. Optim.}, vol.~36, no.~1, pp.~45--72, 2026.
 
 \bibitem{higham2008functions}
 N.~J. Higham, \textit{Functions of Matrices: Theory and Computation}, SIAM, 2008.
@@ -515,10 +510,7 @@ J.-P. Aumasson and D.~J. Bernstein, ``SipHash: A Fast Short-Input PRF,'' in \tex
 T.~Wolf, L.~Debut, V.~Sanh, J.~Chaumond, C.~Delangue, A.~Moi, P.~Cistac, T.~Rault, R.~Louf, M.~Funtowicz, J.~Davison, S.~Shleifer, P.~von Platen, C.~Ma, Y.~Jernite, J.~Plu, C.~Xu, T.~Le Scao, S.~Gugger, M.~Drame, Q.~Lhoest, and A.~M. Rush, ``Transformers: State-of-the-Art Natural Language Processing,'' in \textit{Proc. EMNLP: System Demonstrations}, pp.~38--45, 2020.
 
 \bibitem{garcia2026zenodo}
-A.~H. Garc\'ia Traba, ``Dimension Is All You Need: Eliminating the 1D Serialization Bottleneck via Native Manifold Computing,'' Zenodo, DOI: \texttt{10.5281/zenodo.21209973}, 2026.
-
-\bibitem{garcia2026hal}
-A.~H. Garc\'ia Traba, ``Dimension Is All You Need: Native Manifold Computing Framework,'' HAL Open Archive, \texttt{hal-05847496v1}, 2026.
+A.~H. Garc\'ia Traba, ``POLYDIM-CLA Categorical Language Architecture -- The Mathematical Foundation,'' Zenodo, Concept DOI: \texttt{10.5281/zenodo.21209973} (latest version: \texttt{10.5281/zenodo.21225760}), 2026.
 
 \end{thebibliography}
 

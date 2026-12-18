@@ -56,10 +56,10 @@ The architectural foundations of continuous reasoning and Riemannian optimizatio
 The autoregressive framework formalized by Vaswani et al. \cite{vaswani2017attention} and extended by Radford et al. \cite{radford2019language} inherently serializes semantic representations into discrete token sequences. While effective for human-AI interaction, inter-agent communication mediated by discrete tokens introduces substantial latency and token consumption, motivating recent inquiries into token pruning and sequence compression.
 
 \subsection{Continuous Latent Reasoning and Latent Multi-Agent Systems}
-Recent literature has increasingly recognized the inefficiencies of discrete chain-of-thought prompting. In particular, Meta FAIR's Coconut architecture (Hao et al. \cite{hao2024coconut}) pioneered continuous latent reasoning by replacing discrete reasoning tokens with continuous hidden states directly optimized through backpropagation. Concurrently, Latent Multi-Agent Systems (LatentMAS \cite{latentmas2024}) and related frameworks demonstrated that agents communicating in shared embedding spaces achieve superior reasoning density compared to text-serialized consensus protocols. POLYDIM generalizes these approaches by formalizing isometric transport over differential manifolds with guaranteed Riemannian curvature preservation.
+Recent literature has increasingly recognized the inefficiencies of discrete chain-of-thought prompting. In particular, Meta FAIR's Coconut architecture (Hao et al. \cite{hao2024coconut}) pioneered continuous latent reasoning by replacing discrete reasoning tokens with continuous hidden states directly optimized through backpropagation. Concurrently, Latent Multi-Agent Systems (LatentMAS \cite{latentmas2025}) and related frameworks demonstrated that agents communicating in shared embedding spaces achieve superior reasoning density compared to text-serialized consensus protocols. POLYDIM generalizes these approaches by formalizing isometric transport over differential manifolds with guaranteed Riemannian curvature preservation.
 
 \subsection{Optimization and Geometry on Riemannian Manifolds}
-The geometry of the compact Stiefel manifold $St(k, D)$ and the Grassmannian $\mathrm{Gr}(k, D)$ has been extensively studied for numerical matrix optimization. Foundations established by Edelman, Arias, and Smith \cite{edelman1998geometry}, Absil, Mahony, and Sepulchre \cite{absil2008optimization}, and Boumal \cite{boumal2023introduction} provide the analytical framework for retractions, vector transport, and geodesics. Recent advances by Wang and Lim \cite{wang2026stiefel} further demonstrate that geometric projections under polar decomposition preserve spectral invariants and minimize numerical drift in deep neural architectures.
+The geometry of the compact Stiefel manifold $St(k, D)$ and the Grassmannian $\mathrm{Gr}(k, D)$ has been extensively studied for numerical matrix optimization. Foundations established by Edelman, Arias, and Smith \cite{edelman1998geometry}, Absil, Mahony, and Sepulchre \cite{absil2008optimization}, and Boumal \cite{boumal2023introduction} provide the analytical framework for retractions, vector transport, and geodesics on these manifolds.
 
 \section{Formal Mathematical Foundations}
 
@@ -147,7 +147,7 @@ Physical execution over $100,000$ shots on IBM Quantum Eagle and Heron QPUs util
 To demonstrate continuous manifold transport on physical quantum processors, we executed empirical verification suites on IBM Quantum Heron r2 QPUs ($15\,\text{mK}$):
 
 \subsubsection{Empirical $4\times 4$ Gram Matrix on IBM Fez (Job \texttt{dc48c3inj2vs73djlu60})}
-A compute-uncompute quantum kernel evaluating financial transaction embeddings was executed on \texttt{ibm\_fez} (Heron r2, 156Q) across 10 pair circuits with $2{,}048$ shots each ($20{,}480$ total shots, $8.0\,\text{s}$ execution time). The unmitigated physical Gram matrix:
+A compute-uncompute quantum kernel evaluating financial transaction embeddings was executed on \texttt{ibm\_fez} (Heron r2, 156Q) across 10 pair circuits with $2{,}048$ shots each ($20{,}480$ total shots, $8.0\,\text{s}$ execution time). Because IBM Cloud Quantum \texttt{open-instance} workloads expire after $\sim$23--30 days and require private IAM login (\texttt{https://quantum.cloud.ibm.com/workloads?search=<job\_id>}), the immutable QASM3 circuits, raw counts, and SHA-256 digest are permanently archived at \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/dc48c3inj2vs73djlu60_ibm_fez.json} (re-verified on 2026-12-18 via \texttt{ibm\_fez} job \texttt{dcioross3rfc73ba02cg}, diagonal $p_{0000}\in[0.9868, 0.9946]$). The unmitigated physical Gram matrix:
 \begin{equation}
 \mathbf{K}_{\text{raw}} = \begin{pmatrix}
 0.9966 & 0.8945 & 0.5093 & 0.4292 \\
@@ -209,7 +209,7 @@ Across 52 varying-depth physical Linux \texttt{memfd\_create} (\texttt{0600\_MEM
 
 
 \section{Conclusion}
-By formalizing inter-agent communication as continuous isometric transport over the Stiefel manifold $\mathrm{St}(k, D)$ and Grassmann quotient $\mathrm{Gr}(k, D)$, POLYDIM eradicates the uninformative autoregressive tokenization bottleneck~\cite{shannon1948,cover2006elements,vaswani2017attention,radford2019language} while gating against unaligned latent injection~\cite{hao2024coconut,latentmas2024,fu2025c2c,goyal2024pause,xiao2024streamingllm,zhang2023h2o}. Supported by analytical proofs on matrix manifolds~\cite{edelman1998geometry,absil2008optimization,boumal2023introduction,becigneul2019riemannian,higham2008functions,wang2026stiefel}, decoupled orthogonal adaptation~\cite{hu2022lora,dettmers2023qlora,qiu2023oft,liu2024boft,loshchilov2019adamw}, compensated summation and authenticated IPC~\cite{neumaier1974,higham2002accuracy,aumasson2012siphash,wolf2020transformers}, and validated on physical classical and quantum silicon, native manifold computing establishes a principled foundation for sovereign, zero-token-waste artificial intelligence.
+By formalizing inter-agent communication as continuous isometric transport over the Stiefel manifold $\mathrm{St}(k, D)$ and Grassmann quotient $\mathrm{Gr}(k, D)$, POLYDIM eradicates the uninformative autoregressive tokenization bottleneck~\cite{shannon1948,cover2006elements,vaswani2017attention,radford2019language} while gating against unaligned latent injection~\cite{hao2024coconut,latentmas2025,fu2025c2c,goyal2024pause,xiao2024streamingllm,zhang2023h2o}. Supported by analytical proofs on matrix manifolds~\cite{edelman1998geometry,absil2008optimization,boumal2023introduction,becigneul2019riemannian,higham2008functions}, decoupled orthogonal adaptation~\cite{hu2022lora,dettmers2023qlora,qiu2023oft,liu2024boft,loshchilov2019adamw}, compensated summation and authenticated IPC~\cite{neumaier1974,higham2002accuracy,aumasson2012siphash,wolf2020transformers}, and validated on physical classical and quantum silicon, native manifold computing establishes a principled foundation for sovereign, zero-token-waste artificial intelligence.
 
 \bibliographystyle{IEEEtran}
 \begin{thebibliography}{99}
@@ -228,22 +228,22 @@ A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei, and I.~Sutskever,
 \newblock \emph{OpenAI Blog}, vol.~1, no.~8, p.~9, 2019.
 
 \bibitem{hao2024coconut}
-S.~Hao, S.~Gu, M.~Gao, and H.~Shen,
+S.~Hao, S.~Sukhbaatar, D.~Su, X.~Li, Z.~Hu, J.~Weston, and Y.~Tian,
 \newblock ``Training large language models to reason in a continuous latent space,''
-\newblock \emph{arXiv preprint arXiv:2412.06769}, Meta FAIR, Dec. 2024.
+\newblock \emph{arXiv preprint arXiv:2412.06769}, 2024.
 
 \bibitem{goyal2024pause}
 S.~Goyal, Z.~Ji, A.~S. Rawat, A.~K. Menon, S.~Kumar, and V.~Nagarajan,
 \newblock ``Think before you speak: Training language models with pause tokens,''
 \newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2024.
 
-\bibitem{latentmas2024}
-Y.~Wang, X.~Chen, and Z.~Liu,
-\newblock ``Latent multi-agent systems: Direct representation sharing in collaborative reasoning,''
-\newblock \emph{arXiv preprint arXiv:2410.15842}, 2024.
+\bibitem{latentmas2025}
+J.~Zou, R.~Qiu, G.~Li, X.~Yang, K.~Tieu, P.~Lu, K.~Shen, H.~Tong, Y.~Choi, J.~He, J.~Zou, M.~Wang, and L.~Yang,
+\newblock ``Latent collaboration in multi-agent systems,''
+\newblock \emph{arXiv preprint arXiv:2511.20639}, 2025.
 
 \bibitem{fu2025c2c}
-T.~Fu, L.~Chen, and S.~Zhang,
+T.~Fu, Z.~Min, H.~Zhang, J.~Yan, G.~Dai, W.~Ouyang, and Y.~Wang,
 \newblock ``Cache-to-Cache: Direct semantic communication between large language models,''
 \newblock \emph{arXiv preprint arXiv:2510.03215}, 2025.
 
@@ -281,11 +281,6 @@ G.~B\'ecigneul and O.-E. Ganea,
 N.~J. Higham,
 \newblock \emph{Functions of Matrices: Theory and Computation}.
 \newblock SIAM, 2008.
-
-\bibitem{wang2026stiefel}
-L.~Wang and L.-H. Lim,
-\newblock ``Riemannian optimization on the Stiefel manifold: Metric bounds and spectral convergence,''
-\newblock \emph{SIAM J. Optim.}, vol.~36, no.~1, pp.~45--72, 2026.
 
 \bibitem{hu2022lora}
 E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen,
