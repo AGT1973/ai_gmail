@@ -85,9 +85,9 @@ ID & Claim Scope and Boundary & Formal Proof / Empirical Evidence & Section \\
 \texttt{C-01} & $\mathrm{St}(k,D)\subset (S^{D-1})^k$ (coincides with $S^{D-1}$ only for $k=1$) & Manifold definition and inclusion & Section~\ref{sec:formal} \\
 \texttt{C-02} & $\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$; $k<D$ projection is subspace-isometric & Theorem~\ref{thm:non_implication} proof and counterexample & Sections~\ref{sec:worked}, \ref{sec:formal} \\
 \texttt{C-03} & IEEE-754 FP64 polar/QDWH $\le 10^{-15}$ error is standard numerical linear algebra & L2 / QR / QDWH ablation (50 trials) & Table~\ref{tab:stiefel_ablation}, Fig.~\ref{fig:stiefel} \\
-\texttt{C-04} & Local DB stores experiment logs, not theorem proofs & Separation from Lean~4 formal kernel & Section~\ref{sec:repro} \\
+\texttt{C-04} & Local DB stores experiment logs, not theorem proofs & Separation from Lean~4 formal kernel & Appendix~\ref{sec:repro} \\
 \texttt{C-05} & Authenticated \texttt{PmtpShmBus} outperforms JSON/TCP loopback & Neutral IPC benchmark ($n=200$) & Section~\ref{sec:ipc}, Table~\ref{tab:ipc} \\
-\texttt{C-06} & \textbf{Non-Claim Firewall:} IBM QPU runs do not prove classical SHM IPC & \texttt{ibm\_fez}/\texttt{kingston}/\texttt{marrakesh} logs & Section~\ref{sec:qpu}, Table~\ref{tab:qpu} \\
+\texttt{C-06} & \textbf{Non-Claim Firewall:} IBM QPU runs do not prove classical SHM IPC & \texttt{ibm\_fez}/\texttt{kingston}/\texttt{marrakesh} logs & Appendix~\ref{sec:qpu}, Table~\ref{tab:qpu} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -308,7 +308,28 @@ Negative & Untrained hooks / FP16 trigger / coupled LoRA & Untrained hooks show 
 
 Because single-arm binomial standard error at $n=200$ is roughly $3.2\,\mathrm{pp}$, the $+4.0\,\mathrm{pp}$ difference between \texttt{<|mathesis|>} ($74.0\%$) and \texttt{base} ($70.0\%$) in Table~\ref{tab:bounds} is reported strictly as a directional observation rather than statistically significant superiority. Conversely, unaligned BF16 C2C collapse ($-41.7\,\mathrm{pts}$) and non-CoT SFT collapse ($4.0\%/2.5\%$) establish hard negative boundaries motivating Gate~3 blocking and prompt-masked CoT training.
 
-\subsection{Open-Weight Reproducibility Box (Hugging Face / Ollama Standard Formats)}
+Open-weight reproducibility instructions (Hugging Face / Ollama standard formats) and GitHub verification links are provided in Appendix~\ref{sec:repro}. Isolated non-classical IBM Quantum Heron r2 auxiliary checks (Non-Claim Firewall \texttt{C-06}) are separated into Appendix~\ref{sec:qpu}.
+
+\section{Limitations, Conclusion, and Disclosures}
+\label{sec:conclusion}
+
+Three clear limitations bound this work. First, unaligned cross-model latent injection (C2C-style) remains blocked and routed to UTF-8 text fallback unless an explicit alignment map is trained and validated. Second, the $n=200$ Tesla T4 trigger-token pilot ($74.0\%$ vs.\ $70.0\%$) remains directional and requires larger paired samples to establish statistical significance. Third, the native $O(1)$ loop compiler currently targets x86\_64/SSE2, leaving an ARM64 backend for future work.
+
+In summary, we proved that numerical finiteness and Stiefel manifold adherence do not imply receiver-side semantic preservation ($\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$), unified $O(k)$ gauge resolution modes with scale-decoupled Riemannian optimization, native $O(1)$ compilation, and authenticated shared-memory IPC, and established falsifiable positive and negative empirical bounds alongside standard open-weight reproducibility.
+
+\section*{Acknowledgments and Disclosures}
+\begin{itemize}
+    \item \textbf{Prior Posting and Revision History:} An earlier v1 version of this manuscript was publicly posted on Research Square (DOI: \texttt{10.21203/rs.3.rs-12089030/v1}), with mirrored records on OSF (\texttt{za3s7}) and Figshare. A Japanese edition submitted to JST Jxiv (Submission 7633) was declined during screening on December 18, 2026 and is not being resubmitted to Jxiv. This v2 revision builds upon the underlying manifold framework~\cite{garcia2026zenodo} and corrects bibliographic entries, Proposition~2's spectral-rescaling hypothesis, and the tangent-gradient example.
+    \item \textbf{Acknowledgments \& Funding:} Conducted as self-funded independent research with no external public grants. We thank Rafael Lor\'e for the independent Tesla T4 reproduction audit and Priyansh Pareshkumar for figure preparation support.
+    \item \textbf{Conflict of Interest:} The author declares no competing financial or non-financial interests.
+    \item \textbf{Ethics Statement:} Involves only public datasets and computational benchmarks; no human subjects, personal data, or animal experiments are involved.
+    \item \textbf{AI Tooling Disclosure:} Local inference nodes and AI-assisted editing tools were used under direct author supervision for drafting and numerical-consistency auditing; the author bears full responsibility for all proofs, experiments, and final claims.
+    \item \textbf{Code \& Data Availability:} All code, reproduction scripts, and machine-readable benchmark indices are available under the MIT License at \url{https://github.com/AGT1973/POLYDIM_EinSof} and \url{https://huggingface.co/Polydim-Einsof}.
+\end{itemize}
+
+\appendix
+
+\section{Open-Weight Reproducibility Box (Hugging Face / Ollama Standard Formats)}
 \label{sec:repro}
 
 To enable both human researchers and automated verification systems to audit the models and harness without custom loaders (\texttt{trust\_remote\_code=True}) or paid cloud APIs, all models are distributed in standard GGUF and SafeTensors formats compatible with the Hugging Face Transformers ecosystem~\cite{wolf2020transformers} (the identifiers below pin distribution artifacts for reproducibility and do not assert new task-accuracy benchmarks for those quantized checkpoints).
@@ -411,23 +432,6 @@ Figure~\ref{fig:gram} compares the raw $4\times 4$ Gram matrix from \texttt{ibm\
 \label{fig:bp}
 \end{minipage}
 \end{figure}
-
-\section{Limitations, Conclusion, and Disclosures}
-\label{sec:conclusion}
-
-Three clear limitations bound this work. First, unaligned cross-model latent injection (C2C-style) remains blocked and routed to UTF-8 text fallback unless an explicit alignment map is trained and validated. Second, the $n=200$ Tesla T4 trigger-token pilot ($74.0\%$ vs.\ $70.0\%$) remains directional and requires larger paired samples to establish statistical significance. Third, the native $O(1)$ loop compiler currently targets x86\_64/SSE2, leaving an ARM64 backend for future work.
-
-In summary, we proved that numerical finiteness and Stiefel manifold adherence do not imply receiver-side semantic preservation ($\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$), unified $O(k)$ gauge resolution modes with scale-decoupled Riemannian optimization, native $O(1)$ compilation, and authenticated shared-memory IPC, and established falsifiable positive and negative empirical bounds alongside standard open-weight reproducibility.
-
-\section*{Acknowledgments and Disclosures}
-\begin{itemize}
-    \item \textbf{Prior Posting and Revision History:} An earlier v1 version of this manuscript was publicly posted on Research Square (DOI: \texttt{10.21203/rs.3.rs-12089030/v1}), with mirrored records on OSF (\texttt{za3s7}) and Figshare. A Japanese edition submitted to JST Jxiv (Submission 7633) was declined during screening on December 18, 2026 and is not being resubmitted to Jxiv. This v2 revision builds upon the underlying manifold framework~\cite{garcia2026zenodo} and corrects bibliographic entries, Proposition~2's spectral-rescaling hypothesis, and the tangent-gradient example.
-    \item \textbf{Acknowledgments \& Funding:} Conducted as self-funded independent research with no external public grants. We thank Rafael Lor\'e for the independent Tesla T4 reproduction audit and Priyansh Pareshkumar for figure preparation support.
-    \item \textbf{Conflict of Interest:} The author declares no competing financial or non-financial interests.
-    \item \textbf{Ethics Statement:} Involves only public datasets and computational benchmarks; no human subjects, personal data, or animal experiments are involved.
-    \item \textbf{AI Tooling Disclosure:} Local inference nodes and AI-assisted editing tools were used under direct author supervision for drafting and numerical-consistency auditing; the author bears full responsibility for all proofs, experiments, and final claims.
-    \item \textbf{Code \& Data Availability:} All code, reproduction scripts, and machine-readable benchmark indices are available under the MIT License at \url{https://github.com/AGT1973/POLYDIM_EinSof} and \url{https://huggingface.co/Polydim-Einsof}.
-\end{itemize}
 
 \begin{thebibliography}{99}
 

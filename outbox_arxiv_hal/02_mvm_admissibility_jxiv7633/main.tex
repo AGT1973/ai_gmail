@@ -38,7 +38,7 @@
 \maketitle
 
 \begin{abstract}
-分散小規模ベクトルモデル群（Micro-Vector Models; MVM）間で潜在表現を直接受け渡す際、送信側の数値計算や多様体制約が成立しても、受信側の意味解釈が自動的に保たれるとは限らない。本稿（他誌および他プレプリントサーバにおいて未発表）は、中間表現の構文・有限値妥当性（Gate~1）、Stiefel多様体 $\mathrm{St}(k,D)$ 上の直交等長性（Gate~2、成分最大値ノルム $\|R(X)^\top R(X)-I_k\|_\infty \le \varepsilon_{\mathrm{St}}$）、および受信側の意味保存（Gate~3）を独立の述語として分離する三段階許容性判定を定式化する。具体的には、(i)~$\mathrm{St}(1,2)$ 回転および $O(k)$ ゲージ自由度による具体的な数値反例と形式的証明により $\mathrm{Gate~1} \land \mathrm{Gate~2} \not\Rightarrow \mathrm{Gate~3}$ を示し、(ii)~正規符号固定（\texttt{basis\_fixed}）と Grassmann商空間 $\mathrm{Gr}(k,D)=\mathrm{St}(k,D)/O(k)$（\texttt{grassmann\_quotient}）によるゲージ解消と適用限界を明示し、(iii)~尺度分離型リーマン最適化、定数サイズ $O(1)$ ネイティブ機械語ループコンパイル、および失敗時に安全側へ退避する決定論的 UTF-8 テキストフォールバックを備えた共有メモリ通信バスを統合する。中立的なローカル IPC 評価（$D=4096$, FP64, $n=200$）では、認証・排他制御付きの共有メモリ実装（\texttt{pmtp\_shm\_mac\_seqlock}）が中央値 $169.30\,\mu\mathrm{s}$（実効往復帯域 $0.3871\,\mathrm{GB/s}$）を示し、\texttt{json\_tcp\_loopback}（$9{,}438.05\,\mu\mathrm{s}$）比で $55.7\times$ 高速である一方、非認証 \texttt{raw\_shm}（$14.50\,\mu\mathrm{s}$）および \texttt{pickle}（$66.85\,\mu\mathrm{s}$）に対しては SipHash-2-4 と seqlock の検査オーバーヘッドが伴うことを明示する。また Tesla T4 GPU 上では、同一モデル間 KV 転送のトークン削減（$-76\%\sim -81\%$）と未整列異種モデル間 BF16 直接注入の崩壊（$36.7\%$ vs.\ テキスト $78.3\%$）を対称的に報告し、さらにオープンウェイト再現性（Hugging Face / Ollama 標準 GGUF 形式、\texttt{trust\_remote\_code=False}）を提示する。なお、補論で報告する IBM Quantum Heron r2（156Q）上の実験は量子回路側の誤差緩和・カーネル検証を行う独立した補助実験であり、古典共有メモリ IPC の性能や正当性を証明するものではない（主張境界 C-06）。
+分散小規模ベクトルモデル群（Micro-Vector Models; MVM）間で潜在表現を直接受け渡す際、送信側の数値計算や多様体制約が成立しても、受信側の意味解釈が自動的に保たれるとは限らない。本稿は、中間表現の構文・有限値妥当性（Gate~1）、Stiefel多様体 $\mathrm{St}(k,D)$ 上の直交等長性（Gate~2、成分最大値ノルム $\|R(X)^\top R(X)-I_k\|_\infty \le \varepsilon_{\mathrm{St}}$）、および受信側の意味保存（Gate~3）を独立の述語として分離する三段階許容性判定を定式化する。具体的には、(i)~$\mathrm{St}(1,2)$ 回転および $O(k)$ ゲージ自由度による具体的な数値反例と形式的証明により $\mathrm{Gate~1} \land \mathrm{Gate~2} \not\Rightarrow \mathrm{Gate~3}$ を示し、(ii)~正規符号固定（\texttt{basis\_fixed}）と Grassmann商空間 $\mathrm{Gr}(k,D)=\mathrm{St}(k,D)/O(k)$（\texttt{grassmann\_quotient}）によるゲージ解消と適用限界を明示し、(iii)~尺度分離型リーマン最適化、定数サイズ $O(1)$ ネイティブ機械語ループコンパイル、および失敗時に安全側へ退避する決定論的 UTF-8 テキストフォールバックを備えた共有メモリ通信バスを統合する。中立的なローカル IPC 評価（$D=4096$, FP64, $n=200$）では、認証・排他制御付きの共有メモリ実装（\texttt{pmtp\_shm\_mac\_seqlock}）が中央値 $169.30\,\mu\mathrm{s}$（実効往復帯域 $0.3871\,\mathrm{GB/s}$）を示し、\texttt{json\_tcp\_loopback}（$9{,}438.05\,\mu\mathrm{s}$）比で $55.7\times$ 高速である一方、非認証 \texttt{raw\_shm}（$14.50\,\mu\mathrm{s}$）および \texttt{pickle}（$66.85\,\mu\mathrm{s}$）に対しては SipHash-2-4 と seqlock の検査オーバーヘッドが伴うことを明示する。また Tesla T4 GPU 上では、同一モデル間 KV 転送のトークン削減（$-76\%\sim -81\%$）と未整列異種モデル間 BF16 直接注入の崩壊（$36.7\%$ vs.\ テキスト $78.3\%$）を対称的に報告し、さらにオープンウェイト再現性（Hugging Face / Ollama 標準 GGUF 形式、\texttt{trust\_remote\_code=False}）を提示する。なお、補論で報告する IBM Quantum Heron r2（156Q）上の実験は量子回路側の誤差緩和・カーネル検証を行う独立した補助実験であり、古典共有メモリ IPC の性能や正当性を証明するものではない（主張境界 C-06）。
 \end{abstract}
 
 \noindent\textbf{キーワード：} 分散推論、微小ベクトル通信、三段階許容性判定、スティーフェル多様体、グラスマン多様体、ゼロコピー共有メモリ、再現性
@@ -91,9 +91,9 @@ ID & 主張の要旨と適用境界 & 理論的証明・検証実験 & 本稿参
 \texttt{C-01} & $\mathrm{St}(k,D)\subset (S^{D-1})^k$（$k=1$ のみ $S^{D-1}$ と一致） & 定義および多様体包含関係 & 第~\ref{sec:formal} 節 \\
 \texttt{C-02} & $\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$；$k<D$ 射影は部分空間等長 & 定理~\ref{thm:non_implication} 構成的証明・反例 & 第~\ref{sec:worked}, \ref{sec:formal} 節 \\
 \texttt{C-03} & IEEE-754 FP64 極分解・QDWH の $\le 10^{-15}$ 精度は標準数値線形代数 & L2 / QR / QDWH 比較実験（50回） & 表~\ref{tab:stiefel_ablation}, 図~\ref{fig:stiefel} \\
-\texttt{C-04} & ローカル DB は実験記録用であり定理証明器ではない & \texttt{Core.lean} との分離設計 & 第~\ref{sec:repro} 節 \\
+\texttt{C-04} & ローカル DB は実験記録用であり定理証明器ではない & \texttt{Core.lean} との分離設計 & 付録~\ref{sec:repro} \\
 \texttt{C-05} & 認証付き共有メモリ \texttt{PmtpShmBus} は JSON/TCP 比で高効率 & 中立 IPC ベンチマーク（$n=200$） & 第~\ref{sec:ipc}, 表~\ref{tab:ipc} \\
-\texttt{C-06} & \textbf{非主張境界：}IBM QPU 実験は古典 SHM IPC を証明しない & \texttt{ibm\_fez}/\texttt{kingston}/\texttt{marrakesh} 検証 & 第~\ref{sec:qpu}, 表~\ref{tab:qpu} \\
+\texttt{C-06} & \textbf{非主張境界：}IBM QPU 実験は古典 SHM IPC を証明しない & \texttt{ibm\_fez}/\texttt{kingston}/\texttt{marrakesh} 検証 & 付録~\ref{sec:qpu}, 表~\ref{tab:qpu} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -314,7 +314,28 @@ $\mathrm{St}(16, 4096)$ & \texttt{PMTP\_polar\_safe\_v2} (QDWH) & 82,976.65 & $6
 
 表~\ref{tab:bounds} の $n=200$ 実験について、単腕での二項標準誤差は約 $3.2\,\mathrm{pp}$ であるため、\texttt{base}（$70.0\%$）に対する \texttt{<|mathesis|>}（$74.0\%$）の $+4.0\,\mathrm{pp}$ 差を統計的有意な優越として主張することはせず、方向性観察として記述する。これに対し、未整列 BF16 C2C 注入（$-41.7\,\mathrm{pts}$）および CoT 省略 SFT（$4.0\%/2.5\%$）における崩壊は明確な負の境界であり、Gate~3 による事前遮断とプロンプトマスク付き CoT 学習の必要性を直接裏付けている。
 
-\subsection{オープンウェイト再現性ボックス（Hugging Face / Ollama・標準形式）}
+公開モデルの再現手順（Hugging Face / Ollama 標準形式）および GitHub 検証リンク一覧は付録~\ref{sec:repro} に、非古典領域の IBM Quantum Heron r2 補助実験（主張境界 \texttt{C-06}）は付録~\ref{sec:qpu} にそれぞれ分離して収録している。
+
+\section{制約事項・結論および各種開示事項}
+\label{sec:conclusion}
+
+本研究の明確な制約事項は以下の 3 点である。第一に、未整列の異種モデル間での直接潜在通信（C2C 型）は、対応付け写像が明示的に学習されない限り安全のため無効化され、UTF-8 テキストフォールバックが選択される。第二に、Tesla T4 $n=200$ 実験におけるトリガ追加（$74.0\%$ vs.\ $70.0\%$）は方向性差に留まり、統計的優位性の確立にはより大きなサンプルサイズと対比較検定が必要である。第三に、現行のネイティブ $O(1)$ ループコンパイラは x86\_64/SSE2 を対象としており、ARM64 バックエンドは今後の課題である。
+
+本稿は、分散 MVM 通信における「数値・多様体妥当性」と「意味保存」の非含意性（$\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$）を証明し、$O(k)$ ゲージ解消モード、尺度分離型リーマン更新、$O(1)$ ネイティブコンパイル、および認証付き共有メモリ IPC を統合した。中立 IPC 比較、T4 対称境界、標準オープンウェイト再現手順、および主張境界 \texttt{C-06} を厳守した QPU 補助検証により、人間と自動検証系の双方が再現・反証可能な根拠体系を提示した。
+
+\section*{謝辞・Jxiv 投稿規程に基づく各種開示事項}
+\begin{itemize}
+    \item \textbf{既公開状況および改訂履歴：} 本稿の初版（v1）英語版は Research Square（DOI: \texttt{10.21203/rs.3.rs-12089030/v1}）、OSF（\texttt{za3s7}）および Figshare にて既公開である。JST Jxiv への投稿（7633）は2026年12月18日にスクリーニング結果「公開不可」として終了しており、Jxiv への再投稿予定はない。本 v2 改訂草稿では、既公開基盤報告~\cite{garcia2026zenodo} の書誌修正、命題~2 のスペクトル再スケーリング仮定の明示、および接空間勾配例の誤植修正を反映している。
+    \item \textbf{謝辞および研究資金：} 本研究は独立研究イニシアチブによる自己資金で実施され、外部公的助成金は受領していない。独立再現監査に協力した Rafael Lor\'e 氏および図版作成に協力した Priyansh Pareshkumar 氏に感謝する。
+    \item \textbf{利益相反（COI）：} 著者は本稿に関して開示すべき利益相反を有しない。
+    \item \textbf{倫理的配慮：} 本研究は公開データセットおよび計算機・クラウド実機上の数理実験のみを対象とし、ヒト被験者・個人情報・動物実験を含まない。
+    \item \textbf{生成AIの利用開示：} 本原稿の草稿作成、日本語学術表現の推敲、および文献・数値整合性の多重監査には著者の監督下でローカル推論ノードおよび AI 支援ツールを使用したが、数式証明・実験実行・最終記述のすべての科学的責任は著者が負う。
+    \item \textbf{データおよびコードの公開：} ソースコード、再現スクリプト、および機械可読ベンチマーク索引は MIT ライセンスのもと公開リポジトリ（\url{https://github.com/AGT1973/POLYDIM_EinSof}）および Hugging Face（\url{https://huggingface.co/Polydim-Einsof}）にて公開されている。
+\end{itemize}
+
+\appendix
+
+\section{オープンウェイト再現性ボックス（Hugging Face / Ollama・標準形式）}
 \label{sec:repro}
 
 人間の利用者および外部の自動検証 AI の双方が、独自のカスタムローダ（\texttt{trust\_remote\_code=True}）や有料クラウド API を一切使わず、標準的な GGUF / SafeTensors 形式でモデル群とハーネスを検証できるよう、公開リポジトリと再現コマンドを以下に示す（以下のモデル識別子は標準形式配布・再現性のためのピン留め参照であり、各大型量子化モデルのタスク精度を新たに主張するものではない）。
@@ -417,23 +438,6 @@ IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/PO
 \label{fig:bp}
 \end{minipage}
 \end{figure}
-
-\section{制約事項・結論および各種開示事項}
-\label{sec:conclusion}
-
-本研究の明確な制約事項は以下の 3 点である。第一に、未整列の異種モデル間での直接潜在通信（C2C 型）は、対応付け写像が明示的に学習されない限り安全のため無効化され、UTF-8 テキストフォールバックが選択される。第二に、Tesla T4 $n=200$ 実験におけるトリガ追加（$74.0\%$ vs.\ $70.0\%$）は方向性差に留まり、統計的優位性の確立にはより大きなサンプルサイズと対比較検定が必要である。第三に、現行のネイティブ $O(1)$ ループコンパイラは x86\_64/SSE2 を対象としており、ARM64 バックエンドは今後の課題である。
-
-本稿は、分散 MVM 通信における「数値・多様体妥当性」と「意味保存」の非含意性（$\mathrm{Gate~1}\land\mathrm{Gate~2}\not\Rightarrow\mathrm{Gate~3}$）を証明し、$O(k)$ ゲージ解消モード、尺度分離型リーマン更新、$O(1)$ ネイティブコンパイル、および認証付き共有メモリ IPC を統合した。中立 IPC 比較、T4 対称境界、標準オープンウェイト再現手順、および主張境界 \texttt{C-06} を厳守した QPU 補助検証により、人間と自動検証系の双方が再現・反証可能な根拠体系を提示した。
-
-\section*{謝辞・Jxiv 投稿規程に基づく各種開示事項}
-\begin{itemize}
-    \item \textbf{既公開状況および改訂履歴：} 本稿の初版（v1）英語版は Research Square（DOI: \texttt{10.21203/rs.3.rs-12089030/v1}）、OSF（\texttt{za3s7}）および Figshare にて既公開である。JST Jxiv への投稿（7633）は2026年12月18日にスクリーニング結果「公開不可」として終了しており、Jxiv への再投稿予定はない。本 v2 改訂草稿では、既公開基盤報告~\cite{garcia2026zenodo} の書誌修正、命題~2 のスペクトル再スケーリング仮定の明示、および接空間勾配例の誤植修正を反映している。
-    \item \textbf{謝辞および研究資金：} 本研究は独立研究イニシアチブによる自己資金で実施され、外部公的助成金は受領していない。独立再現監査に協力した Rafael Lor\'e 氏および図版作成に協力した Priyansh Pareshkumar 氏に感謝する。
-    \item \textbf{利益相反（COI）：} 著者は本稿に関して開示すべき利益相反を有しない。
-    \item \textbf{倫理的配慮：} 本研究は公開データセットおよび計算機・クラウド実機上の数理実験のみを対象とし、ヒト被験者・個人情報・動物実験を含まない。
-    \item \textbf{生成AIの利用開示：} 本原稿の草稿作成、日本語学術表現の推敲、および文献・数値整合性の多重監査には著者の監督下でローカル推論ノードおよび AI 支援ツールを使用したが、数式証明・実験実行・最終記述のすべての科学的責任は著者が負う。
-    \item \textbf{データおよびコードの公開：} ソースコード、再現スクリプト、および機械可読ベンチマーク索引は MIT ライセンスのもと公開リポジトリ（\url{https://github.com/AGT1973/POLYDIM_EinSof}）および Hugging Face（\url{https://huggingface.co/Polydim-Einsof}）にて公開されている。
-\end{itemize}
 
 \begin{thebibliography}{99}
 
