@@ -105,14 +105,28 @@ class DeliverabilityResult:
 
 
 def get_24h_sent_count(sender_account: str, dsn: str = "dbname=polydim_active_db user=postgres host=localhost") -> int:
+    """Return distinct outbound message count sent by sender_account in the last 24 hours."""
     try:
         conn = psycopg2.connect(dsn)
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT count(*) FROM comms_dispatch_history
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'comms_dispatch_history'
+            """
+        )
+        cols = {row[0] for row in cur.fetchall()}
+        ts_col = next((c for c in ("dispatched_at", "sent_at", "created_at") if c in cols), None)
+        if not ts_col:
+            cur.close()
+            conn.close()
+            return -1
+        cur.execute(
+            f"""
+            SELECT count(DISTINCT COALESCE(NULLIF(gmail_message_id, ''), id::text))
+            FROM comms_dispatch_history
             WHERE sender_account = %s
-              AND sent_at >= NOW() - INTERVAL '24 hours'
+              AND {ts_col} >= NOW() - INTERVAL '24 hours'
             """,
             (sender_account,),
         )
@@ -121,24 +135,7 @@ def get_24h_sent_count(sender_account: str, dsn: str = "dbname=polydim_active_db
         conn.close()
         return n
     except Exception:
-        # Fallback if column name is created_at
-        try:
-            conn = psycopg2.connect(dsn)
-            cur = conn.cursor()
-            cur.execute(
-                """
-                SELECT count(*) FROM comms_dispatch_history
-                WHERE sender_account = %s
-                  AND created_at >= NOW() - INTERVAL '24 hours'
-                """,
-                (sender_account,),
-            )
-            n = int(cur.fetchone()[0])
-            cur.close()
-            conn.close()
-            return n
-        except Exception:
-            return -1
+        return -1
 
 
 def check_outbound_deliverability(
