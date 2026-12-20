@@ -329,6 +329,6 @@ This paper has presented an empirical and theoretical study of Stiefel manifold 
 [26] Y. Li and S. C. Benjamin, "Efficient variational quantum simulator incorporating active error minimization," *Phys. Rev. X*, vol. 7, no. 2, p. 021050, 2017.  
 [27] A. Edelman, T. A. Arias, and S. T. Smith, "The geometry of algorithms with orthogonality constraints," *SIAM J. Matrix Anal. Appl.*, vol. 20, no. 2, pp. 303–353, 1998.  
 [28] P. D. Nation, H. Kang, N. Sundaresan, and J. M. Gambetta, "Scalable mitigation of measurement errors on quantum processors," *PRX Quantum*, vol. 2, no. 4, p. 040326, 2021.  
-[29] IBM Quantum, "Processor calibration data and hardware architecture specs," *IBM Quantum Platform*, Tech. Rep., Nov. 2026. [Online]. Available: https://quantum.ibm.com  
+[29] IBM Quantum, "Processor calibration data and hardware architecture specs," *IBM Quantum Platform*, Tech. Rep., Nov. 2026. [Online]. Available: https://github.com/AGT1973/POLYDIM_EinSof/tree/main/quantum/data/ibm_immutable_archive  
 [30] L. Lamport, "Concurrent reading and writing," *Commun. ACM*, vol. 20, no. 11, pp. 806–811, 1977.
 [31] F. T. Leighton and S. Rao, "Multicommodity max-flow min-cut theorems and their use in designing approximation algorithms," *J. ACM*, vol. 46, no. 6, pp. 787–832, 1999.
