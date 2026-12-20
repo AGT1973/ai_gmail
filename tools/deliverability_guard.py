@@ -39,7 +39,7 @@ SHORTENER_DOMAINS = (
 URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
 
 # Account role policy: protect high-trust / team accounts from cold outreach bursts
-PROTECTED_DIRECT_ACCOUNTS = {"polydim_einsof", "cursos_agt", "cursos_ai_agt", "cursos_agt_ia"}
+PROTECTED_DIRECT_ACCOUNTS = {"polydim_einsof", "polydim_team", "polydim_startup", "polydim_equipo", "cursos_agt", "cursos_ai_agt", "cursos_agt_ia"}
 DEFAULT_COLD_DAILY_CAP = 8
 DEFAULT_JITTER_RANGE_SEC = (60, 180)
 

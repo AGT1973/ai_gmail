@@ -98,6 +98,9 @@ ID & 主張の要旨と適用境界 & 理論的証明・検証実験 & 本稿参
 \end{tabular}
 \end{table}
 
+\subsection*{多極的な先行研究との追加的位置づけ}
+上記の基本文献に加え、本稿の許容性ゲート設計は、Polyanskiy と Wu による強データ処理不等式~\cite{polyanskiy2017sdpi}、CacheGen（Liu ら~\cite{liu2024cachegen}）および KVCOMM（Ye ら~\cite{ye2025kvcomm}）による分散 KV キャッシュ圧縮・通信、Bendokat・Zimmermann・Absil によるグラスマン多様体ハンドブック~\cite{bendokat2024grassmann}、Sch\"onemann による直交プロクルステス問題~\cite{schonemann1966procrustes}、Wen と Yin によるケイリー変換に基づく直交制約最適化~\cite{wen2013feasible}、Higham と Schreiber~\cite{higham1990fast} および Nakatsukasa と Higham~\cite{nakatsukasa2013stable} による極分解の数値安定性、Neumaier~\cite{neumaier1974}・Ogita・Rump・Oishi~\cite{ogita2005accurate}・Klein~\cite{klein2006neumaier} による高精度補償総和法を踏まえている。さらにパラメータ効率的適応の基盤である Transformers（Wolf ら~\cite{wolf2020transformers}）、LoRA（Hu ら~\cite{hu2022lora}）、QLoRA（Dettmers ら~\cite{dettmers2023qlora}）、DoRA（Liu ら~\cite{liu2024dora}）、共有メモリ IPC の安全性としての BLAKE2（Saarinen と Aumasson~\cite{rfc7693blake2}）および seL4（Murray ら~\cite{murray2013sel4}）、付録の非古典領域における独立補助検証として TREX 読み出し誤差軽減（van den Berg ら~\cite{vandenberg2022trex}）、Pauli--Lindblad 誤差相殺（van den Berg ら~\cite{vandenberg2023pec}）、および量子誤差軽減サーベイ（Cai ら~\cite{cai2023qem}）を明示的に参照する。
+
 \section{直感的な動作例：人間とAI双方のためのエンドツーエンド追跡}
 \label{sec:worked}
 
@@ -413,7 +416,8 @@ IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/PO
 \texttt{ibm\_fez} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/dc48c3inj2vs73djlu60_ibm_fez.json}{\texttt{dc48c3inj2vs73djlu60}} & 2,048$\times$10 & $4\times 4$ Gram 行列（図~\ref{fig:gram}, \ref{fig:bp}） & 4 標本小規模試験で QSVM ROC-AUC $1.0000$（古典 1-WL $0.6059$ / RBF SVM $0.6007$ / RF $0.4514$）。ただし小標本（4 標本）のため一般優位性は主張しない \\
 \texttt{ibm\_kingston} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/historical/silicio_real_ibm_kingston_multiproblema.json}{\texttt{dbkj659ffo6c73bbkp3g}}\newline \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/historical/intra_qpu_einsof_result.json}{\texttt{dbkiat1kdqps7392h4tg}} & 4,000 & TREX+PSD 緩和検証 & 実機ノイズ下におけるクライアント側 TREX+PSD 射影パイプラインの動作記録（2026年11月履歴アーカイブ） \\
 \texttt{ibm\_marrakesh} & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/historical/mermin_3q_marrakesh_dbm99558ft8s738ueesg.json}{\texttt{dbm99558ft8s738ueesg}} & 4,000 & 3 量子ビット Mermin & 観測値 $3.656 > 2.0$（古典局所実在上限を超過；機体退役済み・アーカイブ保全） \\
-\texttt{ibm\_fez} (再現) & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_fez_dcioross3rfc73ba02cg.json}{\texttt{dcioross3rfc73ba02cg}} & 160,768 (46 pubs) & Heron r2 統合再検証（2026-12-18） & $M_5=13.6495>4.0$, $M_3=3.7030>2.0$, intra-QPU 純度 $0.913086$, Toffoli $X$ $p_{000}=0.537109$（\texttt{ibm\_kingston} \texttt{dciorp4f4m3s73cdqecg} 待機中） \\
+\texttt{ibm\_fez} (再現) & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_fez_dcioross3rfc73ba02cg.json}{\texttt{dcioross3rfc73ba02cg}} & 160,768 (46 pubs) & Heron r2 統合再検証（2026-12-18） & $M_5=13.6495>4.0$, $M_3=3.7030>2.0$, intra-QPU 純度 $0.913086$, Toffoli $X$ $p_{000}=0.537109$ \\
+\texttt{ibm\_kingston} (再現) & \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_kingston_dciorp4f4m3s73cdqecg.json}{\texttt{dciorp4f4m3s73cdqecg}} & 160,768 (46 pubs) & Heron r2 統合再検証（2026-12-18） & $M_5=13.6105>4.0$, $M_3=3.6060>2.0$, intra-QPU 純度 $0.934570$, Toffoli $X$ $p_{000}=0.532471$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -439,83 +443,8 @@ IBM QPU 補助資料（表~\ref{tab:qpu}） & \url{https://github.com/AGT1973/PO
 \end{minipage}
 \end{figure}
 
-\begin{thebibliography}{99}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
-\bibitem{shannon1948}
-C.~E. Shannon, ``A Mathematical Theory of Communication,'' \textit{Bell System Technical Journal}, vol.~27, no.~3, pp.~379--423, 1948.
-
-\bibitem{cover2006elements}
-T.~M. Cover and J.~A. Thomas, \textit{Elements of Information Theory}, 2nd~ed., Wiley-Interscience, 2006.
-
-\bibitem{vaswani2017attention}
-A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez, {\L}.~Kaiser, and I.~Polosukhin, ``Attention Is All You Need,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, pp.~5998--6008, 2017.
-
-\bibitem{radford2019language}
-A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei, and I.~Sutskever, ``Language Models are Unsupervised Multitask Learners,'' \textit{OpenAI Blog}, vol.~1, no.~8, p.~9, 2019.
-
-\bibitem{hao2024coconut}
-S.~Hao, S.~Sukhbaatar, D.~Su, X.~Li, Z.~Hu, J.~Weston, and Y.~Tian, ``Training Large Language Models to Reason in a Continuous Latent Space,'' \textit{arXiv preprint arXiv:2412.06769}, 2024.
-
-\bibitem{goyal2024pause}
-S.~Goyal, Z.~Ji, A.~S. Rawat, A.~K. Menon, S.~Kumar, and V.~Nagarajan, ``Think Before You Speak: Training Language Models With Pause Tokens,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
-
-\bibitem{latentmas2025}
-J.~Zou, R.~Qiu, G.~Li, X.~Yang, K.~Tieu, P.~Lu, K.~Shen, H.~Tong, Y.~Choi, J.~He, J.~Zou, M.~Wang, and L.~Yang, ``Latent Collaboration in Multi-Agent Systems,'' \textit{arXiv preprint arXiv:2511.20639}, 2025.
-
-\bibitem{fu2025c2c}
-T.~Fu, Z.~Min, H.~Zhang, J.~Yan, G.~Dai, W.~Ouyang, and Y.~Wang, ``Cache-to-Cache: Direct Semantic Communication Between Large Language Models,'' \textit{arXiv preprint arXiv:2510.03215}, 2025.
-
-\bibitem{xiao2024streamingllm}
-G.~Xiao, Y.~Tian, B.~Chen, S.~Han, and M.~Lewis, ``Efficient Streaming Language Models with Attention Sinks,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
-
-\bibitem{zhang2023h2o}
-Z.~Zhang, Y.~Sheng, T.~Zhou, T.~Chen, L.~Zheng, R.~Cai, Z.~Song, Y.~Tian, C.~R\'e, C.~Barrett, Z.~Wang, and B.~Chen, ``H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
-
-\bibitem{edelman1998geometry}
-A.~Edelman, T.~A. Arias, and S.~T. Smith, ``The Geometry of Algorithms with Orthogonality Constraints,'' \textit{SIAM J. Matrix Anal. Appl.}, vol.~20, no.~2, pp.~303--353, 1998.
-
-\bibitem{absil2008optimization}
-P.-A. Absil, R.~Mahony, and R.~Sepulchre, \textit{Optimization Algorithms on Matrix Manifolds}, Princeton University Press, 2008.
-
-\bibitem{boumal2023introduction}
-N.~Boumal, \textit{An Introduction to Optimization on Smooth Manifolds}, Cambridge University Press, 2023.
-
-\bibitem{becigneul2019riemannian}
-G.~B\'ecigneul and O.-E. Ganea, ``Riemannian Adaptive Optimization Methods,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2019.
-
-\bibitem{higham2008functions}
-N.~J. Higham, \textit{Functions of Matrices: Theory and Computation}, SIAM, 2008.
-
-\bibitem{hu2022lora}
-E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen, ``LoRA: Low-Rank Adaptation of Large Language Models,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2022.
-
-\bibitem{dettmers2023qlora}
-T.~Dettmers, A.~Pagnoni, A.~Holtzman, and L.~Zettlemoyer, ``QLoRA: Efficient Finetuning of Quantized LLMs,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
-
-\bibitem{qiu2023oft}
-Z.~Qiu, W.~Liu, H.~Feng, Y.~Xue, Y.~Feng, Z.~Liu, D.~Zhang, A.~Weller, and B.~Sch\"olkopf, ``Controlling Text-to-Image Diffusion by Orthogonal Finetuning,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
-
-\bibitem{liu2024boft}
-W.~Liu, Z.~Qiu, Y.~Feng, Y.~Xiu, Y.~Xue, L.~Yu, H.~Feng, Z.~Liu, J.~Heo, S.~Peng, Y.~Wen, M.~J. Black, A.~Weller, and B.~Sch\"olkopf, ``Parameter-Efficient Orthogonal Finetuning via Butterfly Factorization,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2024.
-
-\bibitem{loshchilov2019adamw}
-I.~Loshchilov and F.~Hutter, ``Decoupled Weight Decay Regularization,'' in \textit{Int. Conf. Learn. Represent. (ICLR)}, 2019.
-
-\bibitem{neumaier1974}
-A.~Neumaier, ``Rundungsfehleranalyse einiger Verfahren zur Summation endlicher Summen,'' \textit{Computing}, vol.~12, pp.~213--226, 1974.
-
-\bibitem{higham2002accuracy}
-N.~J. Higham, \textit{Accuracy and Stability of Numerical Algorithms}, 2nd~ed., SIAM, 2002.
-
-\bibitem{aumasson2012siphash}
-J.-P. Aumasson and D.~J. Bernstein, ``SipHash: A Fast Short-Input PRF,'' in \textit{Progress in Cryptology -- INDOCRYPT 2012}, LNCS vol.~7668, pp.~489--508, Springer, 2012.
-
-\bibitem{wolf2020transformers}
-T.~Wolf, L.~Debut, V.~Sanh, J.~Chaumond, C.~Delangue, A.~Moi, P.~Cistac, T.~Rault, R.~Louf, M.~Funtowicz, J.~Davison, S.~Shleifer, P.~von Platen, C.~Ma, Y.~Jernite, J.~Plu, C.~Xu, T.~Le Scao, S.~Gugger, M.~Drame, Q.~Lhoest, and A.~M. Rush, ``Transformers: State-of-the-Art Natural Language Processing,'' in \textit{Proc. EMNLP: System Demonstrations}, pp.~38--45, 2020.
-
-\bibitem{garcia2026zenodo}
-A.~H. Garc\'ia Traba, ``POLYDIM-CLA Categorical Language Architecture -- The Mathematical Foundation,'' Zenodo, Concept DOI: \texttt{10.5281/zenodo.21209973} (latest version: \texttt{10.5281/zenodo.21225760}), 2026.
-
-\end{thebibliography}
 
 \end{document}

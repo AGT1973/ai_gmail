@@ -8,7 +8,9 @@
 \usepackage{cite}
 \usepackage{booktabs}
 \usepackage{microtype}
+\PassOptionsToPackage{hyphens}{url}
 \usepackage{hyperref}
+\def\UrlBreaks{\do\/\do-\do\_\do.\do\?\do\=\do\&}
 
 \newtheorem{theorem}{Theorem}
 \newtheorem{lemma}[theorem]{Lemma}
@@ -19,7 +21,12 @@
     colorlinks=true,
     linkcolor=black,
     citecolor=black,
-    urlcolor=blue
+    urlcolor=blue,
+    breaklinks=true,
+    pdftitle={Dimension Is All You Need: Native Manifold Computing on the Stiefel Manifold (v5.2)},
+    pdfauthor={Ariel Garcia Traba},
+    pdfsubject={Stiefel manifold, PMTP shared-memory IPC, Shannon DPI, IEEE-754 FP64 polar retraction},
+    pdfkeywords={Stiefel manifold, manifold computing, PMTP, zero-copy shared memory, continuous latent reasoning, multi-agent LLM systems, quantum error mitigation}
 }
 
 \begin{document}
@@ -27,70 +34,106 @@
 \title{Dimension Is All You Need: Eliminating the 1D Serialization Bottleneck via Native Manifold Computing on the Stiefel Manifold}
 
 \author{Ariel~Garc\'ia~Traba%
-\thanks{A. Garc\'ia Traba is an independent researcher affiliated with the POLYDIM-EinsofOS Research Initiative, Buenos Aires, Argentina (e-mail: polydim.einsof@gmail.com). Source code, mathematical proofs, and quantum benchmarks are canonicalized at: \url{https://github.com/AGT1973/POLYDIM_EinSof}.}}
+\thanks{A. Garc\'ia Traba is an independent researcher affiliated with the POLYDIM-EinsofOS Research Initiative, Buenos Aires, Argentina (e-mail: polydim.einsof@gmail.com; ORCID: \texttt{0009-0001-2787-6067}). Source code, mathematical proofs, and quantum benchmarks are canonicalized at: \url{https://github.com/AGT1973/POLYDIM_EinSof}.}}
 
-\markboth{Working Manuscript Preprint,~2026}%
-{Garc\'ia Traba: Subspace Isometric Shared-Memory Tensor IPC}
+\markboth{Working Manuscript Preprint (v5.2 Revised),~December 2026}%
+{Garc\'ia Traba: Dimension Is All You Need}
 
 \maketitle
 
 \begin{abstract}
-Multi-agent LLM pipelines incur serialization and token-generation overhead when exchanging intermediate contextual state through UTF-8 text boundaries. We evaluate \textbf{POLYDIM}, an experimental framework pairing local shared-memory tensor transport (\textbf{PMTP}: \emph{Phantom Memory Transfer Protocol}) with projections on the compact Stiefel manifold $\mathrm{St}(k, D) = \{X \in \mathbb{R}^{D \times k} : X^\top X = I_k\} \subset (S^{D-1})^k$. Using iterative polar retractions (Newton--Schulz order-5 / QDWH with Neumaier summation in IEEE-754 \texttt{float64}), empirical orthonormality residuals $\|W^\top W - I_k\|_\infty$ remain $\le 10^{-15}$ (note $\|\cdot\|_F$ scales with $\sqrt{k}$ entries around machine unit $u \approx 1.11\times 10^{-16}$). We emphasize three formal scope boundaries: (1) when $k < D$, projection preserves geometry only on the $k$-dimensional subspace and is not lossless over $\mathbb{R}^D$; (2) Gate~2 orthonormality does not guarantee Gate~3 semantic alignment across unaligned model spaces; and (3) separate IBM Quantum circuit runs (Heron r2 156Q and Eagle 127Q with classical TREX/PSD mitigation) test QPU noise-mitigation independently and do not establish a quantum advantage for classical host IPC.
+Multi-agent LLM pipelines incur serialization and token-generation overhead when exchanging intermediate contextual state through UTF-8 text boundaries. We evaluate \textbf{POLYDIM}, an experimental framework pairing local shared-memory tensor transport (\textbf{PMTP}: \emph{Phantom Memory Transfer Protocol}) with projections on the compact Stiefel manifold $\mathrm{St}(k, D) = \{X \in \mathbb{R}^{D \times k} : X^\top X = I_k\} \subset (S^{D-1})^k$. Using iterative polar retractions (degree-4 Newton--Schulz with local quintic convergence / QDWH with Neumaier summation in IEEE-754 \texttt{float64}), measured entrywise orthonormality residuals $\|W^\top W - I_k\|_{\max}$ remain $\le 10^{-15}$ on the tested pre-scaled matrices (whereas $\|\cdot\|_F$ scales with $\sqrt{k}$ entries around machine unit $u \approx 1.11\times 10^{-16}$). We emphasize three formal scope boundaries: (1) we distinguish the fixed-frame linear encoder $h \mapsto U^\top h$ (isometric only on $\operatorname{span}(U)$ when $k < D$, strictly lossy on $\operatorname{span}(U)^\perp$) from polar retraction $W \mapsto R(W)$ (which discards scale and is \emph{not} isometric, since $R(U) = R(2U) = U$); (2) subspace orthonormality does not guarantee cross-model semantic alignment across unaligned model spaces; and (3) separate IBM Quantum circuit runs (Heron r2 156Q and Eagle 127Q with classical TREX/PSD mitigation) test QPU noise-mitigation independently and do not establish a quantum advantage for classical host IPC.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Manifold computing, Stiefel manifold, continuous latent reasoning, inter-agent communication, tokenization bottleneck, zero-copy shared memory.
+Manifold computing, Stiefel manifold, continuous latent reasoning, inter-agent communication, tokenization bottleneck, zero-copy shared memory, multi-agent LLM systems, quantum error mitigation.
 \end{IEEEkeywords}
 
 \section{Introduction}
-\IEEEPARstart{T}{he} dominant foundation model paradigm relies on the autoregressive factorization of probability distributions over discrete sequences of vocabulary tokens \cite{vaswani2017attention,radford2019language}. While this formulation has established state-of-the-art empirical performance across natural language processing tasks, it imposes an extreme computational tax when applied to collaborative multi-agent architectures.
+\IEEEPARstart{T}{he} dominant foundation model paradigm relies on the autoregressive factorization of probability distributions over discrete sequences of vocabulary tokens, as established by Vaswani et al.~\cite{vaswani2017attention} and Radford et al.~\cite{radford2019language} and operationalized in modern open-source stacks such as Transformers by Wolf et al.~\cite{wolf2020transformers}. While this formulation has established state-of-the-art empirical performance across natural language processing tasks, it imposes an extreme computational tax when applied to collaborative multi-agent architectures.
 
 When Agent $A$ communicates contextual representations or intermediate reasoning chains to Agent $B$, standard pipelines force Agent $A$ to collapse its internal latent activations $h_A \in \mathbb{R}^D$ into a one-dimensional sequence of discrete tokens $\mathbf{w} = (w_1, w_2, \dots, w_T) \in \mathcal{V}^T$. In doing so, Agent $A$ expends compute generating uninformative conversational tokens. Agent $B$ must subsequently tokenize this text and execute $L$ full transformer layers to re-estimate the latent semantics that Agent $A$ already computed.
 
 This paper establishes the mathematical and physical foundations of \textit{Native Manifold Computing} (POLYDIM), which replaces discrete 1D communication with direct zero-copy tensor transport across the Stiefel manifold $St(k, D)$.
 
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_pmtp_architecture.pdf}
+\caption{Comparison of inter-agent transport paths. \textbf{Path~1} serializes hidden states into discrete tokens $s\in\mathcal{V}^{\le T}$, subjecting information transfer to the Shannon Data Processing Inequality (Theorem~\ref{thm:dpi}). \textbf{Path~2} (POLYDIM/PMTP) projects onto $\mathrm{St}(k,D)$ using FP64 polar retraction and transfers state via authenticated zero-copy shared memory (SipHash-2-4 + seqlock), with deterministic fallback to UTF-8 text whenever admissibility gates fail.}
+\label{fig:pmtp_arch}
+\end{figure*}
+
 \section{Related Work}
-The architectural foundations of continuous reasoning and Riemannian optimization intersect across three major domains:
+The mathematical and systems foundations of continuous manifold communication intersect four multipolar research threads spanning the Americas, Europe, and Asia--Pacific:
 
-\subsection{Autoregressive Tokenization and Computational Overhead}
-The autoregressive framework formalized by Vaswani et al. \cite{vaswani2017attention} and extended by Radford et al. \cite{radford2019language} inherently serializes semantic representations into discrete token sequences. While effective for human-AI interaction, inter-agent communication mediated by discrete tokens introduces substantial latency and token consumption, motivating recent inquiries into token pruning and sequence compression.
+\subsection{Information Bottlenecks and Autoregressive Serialization}
+Shannon~\cite{shannon1948} established finite-alphabet channel capacity bounds, extended systematically by Cover and Thomas~\cite{cover2006elements}. The Information Bottleneck principle introduced by Tishby, Pereira, and Bialek~\cite{tishby2000ib} and strong data-processing inequalities (SDPI) analyzed by Polyanskiy and Wu~\cite{polyanskiy2017sdpi} clarify how intermediate bottlenecks restrict task-relevant mutual information. Autoregressive architectures by Vaswani et al.~\cite{vaswani2017attention} and Radford et al.~\cite{radford2019language} excel for human-facing text, yet inter-agent communication over discrete tokens incurs substantial decoding and re-prefill latency, motivating KV-cache eviction schemes such as StreamingLLM by Xiao et al.~\cite{xiao2024streamingllm} and H2O by Zhang et al.~\cite{zhang2023h2o}.
 
-\subsection{Continuous Latent Reasoning and Latent Multi-Agent Systems}
-Recent literature has increasingly recognized the inefficiencies of discrete chain-of-thought prompting. In particular, Meta FAIR's Coconut architecture (Hao et al. \cite{hao2024coconut}) pioneered continuous latent reasoning by replacing discrete reasoning tokens with continuous hidden states directly optimized through backpropagation. Concurrently, Latent Multi-Agent Systems (LatentMAS \cite{latentmas2025}) and related frameworks demonstrated that agents communicating in shared embedding spaces achieve superior reasoning density compared to text-serialized consensus protocols. POLYDIM generalizes these approaches by formalizing isometric transport over differential manifolds with guaranteed Riemannian curvature preservation.
+\subsection{Continuous Latent Reasoning and Inter-LLM Communication}
+Replacing discrete chain-of-thought tokens with continuous computation has progressed rapidly: Goyal et al.~\cite{goyal2024pause} introduced pause tokens, Pfau, Merrill, and Bowman~\cite{pfau2024dotbydot} analyzed hidden filler-token computation, Zelikman et al.~\cite{zelikman2024quietstar} trained models to generate internal reasoning tokens (Quiet-STaR), and Hao et al.~\cite{hao2024coconut} proposed Coconut for continuous latent reasoning. Across multiple agents, LatentMAS by Zou et al.~\cite{latentmas2025} and Cache-to-Cache (C2C) by Fu et al.~\cite{fu2025c2c} exchange latent states or KV representations directly; complementary systems such as CacheGen by Liu et al.~\cite{liu2024cachegen} and KVCOMM by Ye et al.~\cite{ye2025kvcomm} compress and communicate KV caches across distributed contexts. POLYDIM complements these paradigms by explicitly separating subspace isometry ($\mathrm{St}(k,D)$), gauge resolution, and authenticated zero-copy shared-memory transport.
 
-\subsection{Optimization and Geometry on Riemannian Manifolds}
-The geometry of the compact Stiefel manifold $St(k, D)$ and the Grassmannian $\mathrm{Gr}(k, D)$ has been extensively studied for numerical matrix optimization. Foundations established by Edelman, Arias, and Smith \cite{edelman1998geometry}, Absil, Mahony, and Sepulchre \cite{absil2008optimization}, and Boumal \cite{boumal2023introduction} provide the analytical framework for retractions, vector transport, and geodesics on these manifolds.
+\subsection{Riemannian Optimization, Polar Retractions, and Summation Stability}
+Foundational matrix-manifold optimization was formalized by Edelman, Arias, and Smith~\cite{edelman1998geometry}, Absil, Mahony, and Sepulchre~\cite{absil2008optimization}, and Boumal~\cite{boumal2023introduction}, with quotient-geometry aspects on Grassmannians surveyed by Bendokat, Zimmermann, and Absil~\cite{bendokat2024grassmann}. Feasible Cayley-based optimization on orthogonality constraints was developed by Wen and Yin~\cite{wen2013feasible}; adaptive Riemannian optimizers by B\'ecigneul and Ganea~\cite{becigneul2019riemannian}; retraction-free orthogonal updates by Ablin and Peyr\'e~\cite{ablin2022fast}; and efficient Stiefel logarithms by Mataigne, Zimmermann, and Miolane~\cite{mataigne2025stiefel}. Orthogonal Procrustes alignment dates back to Sch\"onemann~\cite{schonemann1966procrustes}. For polar factorization, Higham and Schreiber~\cite{higham1990fast} and Higham~\cite{higham2008functions} analyzed coupled/scaled iterations; Nakatsukasa and Higham~\cite{nakatsukasa2013stable} and Nakatsukasa and Freund~\cite{nakatsukasa2016zolotarev} introduced backward-stable QDWH and Zolotarev rational iterations; and recent deep-learning work by Amsel et al.~\cite{amsel2026polarexpress} (Polar Express) and Kim and Oh~\cite{kim2026muon} (Muon convergence) studies polynomial matrix-sign methods. Floating-point stability builds on Higham~\cite{higham2002accuracy}, Neumaier~\cite{neumaier1974}, Ogita, Rump, and Oishi~\cite{ogita2005accurate}, Klein~\cite{klein2006neumaier}, Ozaki, Ogita, and Oishi~\cite{ozaki2012errorfree}, and Graillat and Mary~\cite{graillat2025condense}.
+
+\subsection{Parameter-Efficient Orthogonal Adaptation, IPC Security, and Quantum Mitigation}
+Training and adaptation foundations span decoupled weight decay (AdamW by Loshchilov and Hutter~\cite{loshchilov2019adamw}) together with low-rank and orthogonal adapters: LoRA by Hu et al.~\cite{hu2022lora}, QLoRA by Dettmers et al.~\cite{dettmers2023qlora}, DoRA by Liu et al.~\cite{liu2024dora}, OFT by Qiu et al.~\cite{qiu2023oft}, and BOFT by Liu et al.~\cite{liu2024boft}. Authenticated low-latency shared-memory boundaries draw on SipHash-2-4 by Aumasson and Bernstein~\cite{aumasson2012siphash}, BLAKE2 (RFC~7693) by Saarinen and Aumasson~\cite{rfc7693blake2}, and formally verified capability-based isolation exemplified by seL4 (Murray et al.~\cite{murray2013sel4}). Finally, our isolated cryogenic QPU experiments reference barren-plateau analysis by McClean et al.~\cite{mcclean2018barren} and Larocca et al.~\cite{larocca2025barren}, readout mitigation (TREX) by van den Berg, Minev, and Temme~\cite{vandenberg2022trex}, sparse Pauli--Lindblad cancellation by van den Berg et al.~\cite{vandenberg2023pec}, and the error-mitigation review by Cai et al.~\cite{cai2023qem}.
+
+\begin{table*}[!t]
+\centering
+\caption{Positioning Against Prior Inter-Agent Communication and Continuous Reasoning Approaches}
+\label{tab:prior_art}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Method & Transport Carrier & Geometry Constraint & Gauge Handling & Security / Sync & Cross-Model Bridge \\
+\midrule
+Autoregressive Text~\cite{vaswani2017attention} & Discrete UTF-8 tokens & None ($\mathcal{V}^{\le T}$) & N/A (vocabulary) & Prompt/API schema & Native (lossy DPI) \\
+Coconut~\cite{hao2024coconut} & Continuous hidden state & Euclidean $\mathbb{R}^D$ & Single model only & Intra-model loop & Not supported \\
+CacheGen~\cite{liu2024cachegen} / KVCOMM~\cite{ye2025kvcomm} & Compressed KV cache & Quantization / anchors & Same-model prefix & Unauthenticated buffer & Same-model only \\
+LatentMAS~\cite{latentmas2025} / C2C~\cite{fu2025c2c} & Hidden / KV projection & Learned / unprojected & Implicit / trained fuser & None specified & Requires alignment \\
+\textbf{POLYDIM / PMTP (this work)} & \textbf{FP64 SHM slab} & \textbf{$\mathrm{St}(k,D)$ polar} & \textbf{\texttt{basis\_fixed} / $\mathrm{Gr}(k,D)$} & \textbf{SipHash-2-4 + seqlock} & \textbf{Fallback if unaligned} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
 
 \section{Formal Mathematical Foundations}
 
 \subsection{Data Processing Inequality in Autoregressive Communication}
 
-\begin{definition}[Tokenization-De-tokenization Channel]
-Let $X$ denote the generative intent of Agent $A$, $Z_L^{(A)} \in \mathbb{R}^D$ the latent state at layer $L$, $W \in \mathcal{V}^T$ the discrete serialized sequence, and $Z_0^{(B)} \in \mathbb{R}^{D'}$ the reconstructed embedding state at layer $0$ of Agent $B$. The communication pipeline forms a Markov chain:
+\begin{definition}[Tokenization--De-tokenization Channel]
+\label{def:tok_channel}
+Let $X$ denote the task intent of Agent $A$, $Z_L^{(A)} \in \mathbb{R}^D$ the latent state at layer $L$, $\mathbf{s} \in \mathcal{V}^T$ the discrete serialized token sequence (with finite vocabulary $\mathcal{V}$ and sequence length $T$), and $Z_0^{(B)} \in \mathbb{R}^{D'}$ the reconstructed embedding state at layer $0$ of Agent $B$. Assuming no side-channel bypass, the communication pipeline forms a Markov chain:
 \begin{equation}
-X \longrightarrow Z_L^{(A)} \longrightarrow W \longrightarrow Z_0^{(B)} \longrightarrow \hat{X}.
+\label{eq:markov_chain}
+X \longrightarrow Z_L^{(A)} \longrightarrow \mathbf{s} \longrightarrow Z_0^{(B)} \longrightarrow \hat{X}.
 \end{equation}
 \end{definition}
 
-\begin{theorem}[Collapse of Mutual Information under Discrete Serialization]
+\begin{theorem}[Mutual-Information Bottleneck under Finite Discrete Serialization]
 \label{thm:dpi}
-Let $I(\cdot ; \cdot)$ denote Shannon mutual information. For any discrete vocabulary alphabet $\mathcal{V}$ with finite context length $T$, the mutual information preserved by discrete serialization is strictly upper-bounded by:
+Let $I(\cdot ; \cdot)$ denote Shannon mutual information in bits~\cite{shannon1948,cover2006elements}. Under the Markov chain~\eqref{eq:markov_chain} with finite alphabet $\mathcal{V}$ and length $T$,
 \begin{equation}
-I(X; Z_0^{(B)}) \le I(X; W) \le T \log_2 |\mathcal{V}| < I(X; Z_L^{(A)}),
+\label{eq:dpi_bound}
+I(X; Z_0^{(B)}) \le I(X; \mathbf{s}) \le \min\{I(X; Z_L^{(A)}),\, T \log_2 |\mathcal{V}|\}.
 \end{equation}
-whenever the continuous latent entropy $H(Z_L^{(A)}) > T \log_2 |\mathcal{V}|$.
+Consequently, strict information loss $I(X; Z_0^{(B)}) < I(X; Z_L^{(A)})$ is guaranteed whenever the \emph{task-relevant mutual information} exceeds channel capacity, i.e., $I(X; Z_L^{(A)}) > T \log_2 |\mathcal{V}|$ (for example, when $Z_L^{(A)}$ carries more than $T \log_2 |\mathcal{V}|$ bits of intent about $X$ under a given quantization fidelity).
 \end{theorem}
 
 \begin{proof}
-By the Shannon Data Processing Inequality (Cover \& Thomas, 2006), for any Markov chain $X \to Y \to Z$, we have $I(X; Z) \le I(X; Y)$. Applying this sequentially to the Markov chain (1):
+By the Data Processing Inequality~\cite{cover2006elements}, for any Markov chain $X \to Y \to Z$ we have $I(X; Z) \le I(X; Y)$. Applying this twice to~\eqref{eq:markov_chain} gives
 \begin{equation}
-I(X; Z_0^{(B)}) \le I(X; W) \le I(X; Z_L^{(A)}).
+\label{eq:dpi_chain}
+I\!\left(X; Z_0^{(B)}\right) \le I(X; \mathbf{s}) \le I\!\left(X; Z_L^{(A)}\right).
 \end{equation}
-Furthermore, because $W$ is a discrete random variable taking values in $\mathcal{V}^T$, its entropy is strictly bounded by the cardinality of its support:
+Independently, since $\mathbf{s}$ is a \emph{discrete} random variable of fixed length $T$ supported on $\mathcal{V}^T$ with cardinality $|\mathcal{V}|^T$, its discrete Shannon entropy satisfies $H(\mathbf{s}) \le \log_2 |\mathcal{V}^T| = T \log_2 |\mathcal{V}|$ and $H(\mathbf{s} \mid X) \ge 0$. (If variable-length sequences $\mathbf{s} \in \mathcal{V}^{\le T}$ including the empty string are allowed for $|\mathcal{V}|>1$, the exact cardinality bound replaces $T\log_2|\mathcal{V}|$ with $\log_2\frac{|\mathcal{V}|^{T+1}-1}{|\mathcal{V}|-1}$.) Hence
 \begin{equation}
-H(W) \le \log_2 |\mathcal{V}^T| = T \log_2 |\mathcal{V}|.
+\label{eq:cap_bound}
+I(X; \mathbf{s}) = H(\mathbf{s}) - H(\mathbf{s} \mid X) \le H(\mathbf{s}) \le T \log_2 |\mathcal{V}|.
 \end{equation}
-Since $I(X; W) = H(W) - H(W|X) \le H(W)$, it follows directly that $I(X; W) \le T \log_2 |\mathcal{V}|$. For continuous latent representations $Z_L^{(A)} \in \mathbb{R}^D$ supported on a non-degenerate compact manifold $\mathcal{M}$ of dimension $\dim(\mathcal{M}) \ge D$, the differential metric entropy exceeds any finite discrete partition of size $|\mathcal{V}|^T$. Therefore, discrete tokenization introduces an irreversible information bottleneck.
+Combining~\eqref{eq:dpi_chain} and~\eqref{eq:cap_bound} establishes~\eqref{eq:dpi_bound}. Whenever $I(X; Z_L^{(A)}) > T \log_2 |\mathcal{V}|$, it follows immediately that $I(X; Z_0^{(B)}) \le T \log_2 |\mathcal{V}| < I(X; Z_L^{(A)})$. (Note that differential entropy $h(Z_L^{(A)})$ is unit-dependent and does \emph{not} substitute for $I(X; Z_L^{(A)})$ in this condition; an independent high-entropy latent yields $I(X; Z_L^{(A)}) = 0$.)
 \end{proof}
 
 \subsection{Continuous Manifold Transport on the Stiefel Manifold}
@@ -102,32 +145,86 @@ St(k, D) = \left\{ W \in \mathbb{R}^{D \times k} : W^\top W = I_k \right\}, \qua
 \end{equation}
 \end{definition}
 
-\begin{theorem}[Isometric Invariance under Polar Retraction of Order 4]
+\begin{theorem}[Polar Retraction, Local Quintic Iteration, and FP64 Residual Scaling]
 \label{thm:stiefel}
-Let $W \in \mathbb{R}^{D \times k}$ be a full column-rank matrix representing an inter-model latent projector. The polar retraction mapping $R_W: \mathbb{R}^{D \times k} \to St(k, D)$ defined by:
-\begin{equation}
-R(W) = W (W^\top W)^{-1/2}
-\end{equation}
-computed via the 4th-order Newton-Schulz iteration satisfies:
-\begin{equation}
-\|R(W)^\top R(W) - I_k\|_F \le \varepsilon_{\mathrm{mach}},
-\end{equation}
-where $\varepsilon_{\mathrm{mach}} \le 1.17 \times 10^{-16}$ under IEEE 754 double-precision arithmetic.
+Let $W \in \mathbb{R}^{D \times k}$ ($1 \le k \le D$) have full column rank, with singular values $\sigma_1 \ge \dots \ge \sigma_k > 0$ and condition number $\kappa_2(W) = \sigma_1 / \sigma_k$.
+\begin{enumerate}
+    \item \textbf{Exact orthonormality:} The polar factor
+    \begin{equation}
+    \label{eq:polar_def}
+    R(W) = W (W^\top W)^{-1/2}
+    \end{equation}
+    satisfies $R(W) \in St(k,D)$ identically ($R(W)^\top R(W) = I_k$)~\cite{higham2008functions,absil2008optimization}.
+    \item \textbf{Order-4 Taylor/Newton--Schulz refinement:} Define the pre-scaled iterate $Y_0 = W / \alpha$ with any certified spectral upper bound satisfying $\alpha > \sigma_1 / \sqrt{2}$ (for example, $\alpha = \|W\|_F$, which guarantees $\sigma_1(Y_0) = \sigma_1 / \|W\|_F \le 1 < \sqrt{2}$ for every $k \ge 1$, or $\alpha = 1.05\,\sigma_1$ when a spectral-norm estimate is available; in either case all singular values of $Y_0$ lie in $(0, \sqrt{2})$, so that $E_t = Y_t^\top Y_t - I_k$ satisfies $\|E_t\|_2 < 1$). The degree-4 polynomial update
+    \begin{equation}
+    \label{eq:ns4_iter}
+    Y_{t+1} = Y_t \left(I_k - \frac{1}{2} E_t + \frac{3}{8} E_t^2 - \frac{5}{16} E_t^3 + \frac{35}{128} E_t^4\right)
+    \end{equation}
+    converges locally with order $5$ ($\|E_{t+1}\|_2 = O(\|E_t\|_2^5)$) to $R(W)$ as $t \to \infty$, with iteration count growing with $\kappa_2(W)$~\cite{higham2008functions}.
+    \item \textbf{Empirical finite-precision scaling (heuristic, non-universal):} Under IEEE~754 double-precision arithmetic (unit roundoff $u = 2^{-53} \approx 1.11 \times 10^{-16}$), the computed factor $\widehat{R}(W)$ cannot satisfy a $k$-independent bound $\le u$. Its residual depends on $k$, $D$, $\kappa_2(W)$, summation order, and stopping criteria; for well-conditioned, pre-scaled inputs iterated to stagnation, measured residuals are heuristically bounded by
+    \begin{equation}
+    \label{eq:fp64_bound}
+    \bigl\|\widehat{R}(W)^\top \widehat{R}(W) - I_k\bigr\|_F \lesssim O\!\bigl(\sqrt{k}\,\kappa_2(W)\,u\bigr)
+    \end{equation}
+    in our benchmarks~\cite{higham2002accuracy,higham2008functions}, stated as an empirical observation rather than a worst-case backward-error theorem.
+\end{enumerate}
 \end{theorem}
 
 \begin{proof}
-Let $W = U \Sigma V^\top$ be the singular value decomposition of $W$, where $U \in \mathbb{R}^{D \times k}$, $\Sigma = \operatorname{diag}(\sigma_1, \dots, \sigma_k)$ with $\sigma_1 \ge \sigma_k > 0$, and $V \in \mathbb{R}^{k \times k}$ orthogonal.
-Then $W^\top W = V \Sigma^2 V^\top$, and its inverse square root is $(W^\top W)^{-1/2} = V \Sigma^{-1} V^\top$.
-Substituting into (6):
-\begin{equation}
-R(W) = (U \Sigma V^\top)(V \Sigma^{-1} V^\top) = U V^\top.
-\end{equation}
-Evaluating the Gram matrix:
-\begin{equation}
-R(W)^\top R(W) = (U V^\top)^\top (U V^\top) = V U^\top U V^\top = V I_k V^\top = I_k.
-\end{equation}
-Thus $R(W) \in St(k, D)$ exactly. The 4th-order Newton-Schulz polynomial iteration converges quintically to $(W^\top W)^{-1/2}$ for any initialized $\|W^\top W - I_k\|_F < 1$, guaranteeing that numerical residual error is bounded exclusively by the double-precision machine epsilon $\varepsilon_{\mathrm{mach}} \approx 1.11 \times 10^{-16}$, concluding the proof.
+(1)~Let $W = U \Sigma V^\top$ be the thin SVD with $U \in St(k,D)$, $\Sigma = \mathrm{diag}(\sigma_1,\dots,\sigma_k)$ ($\sigma_k > 0$), and $V \in O(k)$. Then $W^\top W = V \Sigma^2 V^\top$ and $(W^\top W)^{-1/2} = V \Sigma^{-1} V^\top$. Substituting into~\eqref{eq:polar_def} gives $R(W) = (U\Sigma V^\top)(V\Sigma^{-1} V^\top) = UV^\top$, so $R(W)^\top R(W) = VU^\top U V^\top = I_k$.
+
+(2)~Let $p_4(e) = 1 - \frac{1}{2}e + \frac{3}{8}e^2 - \frac{5}{16}e^3 + \frac{35}{128}e^4$ be the degree-4 Maclaurin polynomial of $(1+e)^{-1/2}$ around $e=0$. Since $Y_t$ shares the left/right singular vectors of $Y_0$, each squared singular value $z = 1+e$ maps to $z_{t+1} = g(z) = z\,p_4(e)^2$. Exact rational polynomial expansion yields
+\begin{align*}
+g(1+e) - 1 &= e^5 q_4(e), \\
+q_4(e) &= \tfrac{63}{128} - \tfrac{105}{512}e + \tfrac{135}{1024}e^2 - \tfrac{1575}{16384}e^3 + \tfrac{1225}{16384}e^4,
+\end{align*}
+where all degree-$1,\dots,4$ terms vanish identically and $c_5 = +\frac{63}{128} > 0$, proving local quintic order near $e=0$. Crucially, the absolute values of the coefficients of $q_4$ sum exactly to $(8064+3360+2160+1575+1225)/16384 = 1$. By the triangle inequality, for every $e \in (-1,1)\setminus\{0\}$ (where $|e|^j < 1$ for $j\ge 1$), we obtain $|q_4(e)| < 1$ strictly, and therefore
+\[
+|g(1+e) - 1| = |e|^5 |q_4(e)| < |e|^5 < |e|
+\]
+(Figure~\ref{fig:q4_contraction}). This proves global contraction over the entire pre-scaled interval $\sigma_i(Y_0) \in (0,\sqrt{2})$ (a \emph{sufficient} condition; it is not the exact boundary, as $q_4(1) = 3257/8192 \approx 0.398 < 1$), whereas unscaled inputs with sufficiently large singular values such as $\sigma_1 = 1.6$ ($e=1.56 \implies g(2.56)-1 \approx 5.28$) diverge to $\infty$ (Table~\ref{tab:ns4_fp64}).
+
+(3)~In floating-point arithmetic, rounding errors of size $O(u)$ introduced during matrix multiplication and inner-product accumulation propagate across the $k$ columns and typically scale around $O(\sqrt{k}\,u)$ for non-trivial frames (exact representable orthonormal frames can yield zero residual)~\cite{higham2002accuracy}. Consistent with Table~\ref{tab:ns4_fp64} and Figure~\ref{fig:ns4_conv} (single archived NumPy FP64 run, seed \texttt{20261219}, spectral pre-scale $\alpha = 1.05\,\sigma_1$), converged residuals are $\|\widehat{E}\|_F = 3.55\times 10^{-16}$ ($D=128,k=8,\kappa_2=1$, $t_{\mathrm{conv}}=2$), $1.08\times 10^{-15}$ ($D=1024,k=64,\kappa_2=1$, $t_{\mathrm{conv}}=2$), and $9.68\times 10^{-16}$ ($D=1024,k=64,\kappa_2=100$, $t_{\mathrm{conv}}=8$), with entrywise maximum $\|\widehat{E}\|_{\max} = 2.22\times 10^{-16}$ in all three cases (and $4.44\times 10^{-16}$ at $D=2048,k=128,\kappa_2=1$). For the $\kappa_2=1$ rows, the measured Frobenius residuals modestly exceed the unit-constant reference $\sqrt{k}\,\kappa_2 u$ (by $1.13\times$--$1.26\times$: $3.55$ vs.\ $3.14\times 10^{-16}$, $1.08\times 10^{-15}$ vs.\ $8.88\times 10^{-16}$, and $1.59\times 10^{-15}$ vs.\ $1.26\times 10^{-15}$), whereas all $\kappa_2 \ge 10$ rows lie below it—confirming that~\eqref{eq:fp64_bound} is an empirical big-$O$ reference rather than a unit-constant upper bound.
 \end{proof}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_ns4_convergence.pdf}
+\caption{Measured IEEE~754 FP64 orthogonality residual $\|Y_t^\top Y_t - I_k\|_F$ for the pre-scaled degree-4 Newton--Schulz iteration~\eqref{eq:ns4_iter} across dimensions $D$, ranks $k$, and condition numbers $\kappa_2(W)$ (seed \texttt{20261219}, executed in NumPy FP64 on the secondary Linux host). Pre-scaling ensures $\sigma_i(Y_0)\in(0,\sqrt{2})$; without pre-scaling ($\sigma_1=1.6$), the residual diverges to $\infty$ in four iterations (Table~\ref{tab:ns4_fp64}).}
+\label{fig:ns4_conv}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig_q4_contraction.pdf}
+\caption{Analytic contraction proof of Theorem~\ref{thm:stiefel}(2). \textbf{(a)}~Exact residual $|g(1+e)-1| = |e|^5|q_4(e)|$ lies strictly below both the quintic curve $|e|^5$ and the identity $|e|$ throughout $e\in(-1,1)\setminus\{0\}$. \textbf{(b)}~Quotient polynomial $q_4(e)$ stays strictly bounded below $1$ on $(-1,1)$ because $\sum_j |a_j| = 1$ exactly, with $q_4(0)=c_5=63/128$ and $q_4(1)=3257/8192$.}
+\label{fig:q4_contraction}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Measured FP64 Order-4 Newton--Schulz Convergence and Scaling (Seed \texttt{20261219})}
+\label{tab:ns4_fp64}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}rrrrcrr@{}}
+\toprule
+$D$ & $k$ & $\kappa_2(W)$ & $t_{\mathrm{conv}}$ & $\|\widehat{E}\|_F$ & $\|\widehat{E}\|_{\max}$ & $\sqrt{k}\,\kappa_2 u$ \\
+\midrule
+128  &   8 &   1 & 2 & $3.55\times 10^{-16}$ & $2.22\times 10^{-16}$ & $3.14\times 10^{-16}$ \\
+128  &   8 &  10 & 5 & $3.19\times 10^{-16}$ & $2.22\times 10^{-16}$ & $3.14\times 10^{-15}$ \\
+1024 &  64 &   1 & 2 & $1.08\times 10^{-15}$ & $2.22\times 10^{-16}$ & $8.88\times 10^{-16}$ \\
+1024 &  64 &  10 & 5 & $9.49\times 10^{-16}$ & $2.22\times 10^{-16}$ & $8.88\times 10^{-15}$ \\
+1024 &  64 & 100 & 8 & $9.68\times 10^{-16}$ & $2.22\times 10^{-16}$ & $8.88\times 10^{-14}$ \\
+2048 & 128 &   1 & 2 & $1.59\times 10^{-15}$ & $4.44\times 10^{-16}$ & $1.26\times 10^{-15}$ \\
+2048 & 128 &  10 & 5 & $1.45\times 10^{-15}$ & $2.22\times 10^{-16}$ & $1.26\times 10^{-14}$ \\
+\midrule
+64   &   4 & (unscaled) & $\infty$ & \multicolumn{3}{c}{$\sigma_1=1.6>\sqrt{2}\Rightarrow 3.12\to 10.55\to 3.8\times 10^5\to \infty$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 \section{Empirical Validation and Silicon Verification}
 
@@ -136,18 +233,18 @@ In empirical evaluations conducted on NVIDIA T4 GPUs in Kaggle environments with
 \begin{itemize}
     \item Baseline Output Tokens: $1132$ tokens across 12 standard Python test suites (pass rate: 7/12).
     \item POLYDIM Adapted Tokens: $811$ tokens across the identical 12 test suites (pass rate: 7/12).
-    \item Net Generation Overhead Reduction: $\mathbf{-28.4\%}$ with zero loss in functional accuracy.
+    \item Net Output Token Reduction: $\mathbf{-28.4\%}$ ($1132 \to 811$ tokens), matching the observed baseline pass total ($7/12$ vs.\ $7/12$ on $n=12$ suites). Because $n=12$ is small and wall-clock FLOPs are not reported separately, we state this strictly as a token-count reduction with equal observed totals rather than a claim of statistical accuracy equivalence or compute savings.
 \end{itemize}
 
-\subsection{Physical Quantum QPU Execution}
-Physical execution over $100,000$ shots on IBM Quantum Eagle and Heron QPUs utilizing dual client-side inversion (SPAM TREX scaling factor $\gamma_{\text{SPAM}} = 1.0482$; Pauli-Lindblad noise model $\gamma_{\text{Lindblad}} = 1.0606$; combined $\gamma_{\text{dual}} = 1.1117$) yielded a fidelity preservation ratio of $19.985\times$ over deep 20-qubit circuits compared to unmitigated NISQ baselines.
+\subsection{Physical Quantum QPU Execution (Auxiliary Check)}
+In a separate auxiliary check ($100{,}000$ shots on IBM Quantum Eagle and Heron QPUs) utilizing dual client-side inversion (SPAM TREX~\cite{vandenberg2022trex} factor $\gamma_{\text{SPAM}} = 1.0482$; Pauli--Lindblad noise model~\cite{vandenberg2023pec} $\gamma_{\text{Lindblad}} = 1.0606$; combined $\gamma_{\text{dual}} = 1.1117$), an internal single-run illustrative cross-domain contrast compares the host FP64 orthonormality proxy $1 - \|Y^\top Y - I_k\|_F \approx 0.9999999999999996$ (a measure of manifold orthogonality, \emph{not} target-state fidelity) against an unmitigated 20-qubit depth-298 NISQ circuit fidelity ($\approx 0.05004$, rounded to $\approx 0.0500$), yielding a ratio of $\approx 19.984\times$ from the displayed operands ($\approx 20.0\times$ from rounded $\approx 0.0500$; the archival log entry records $19.985\times$ prior to operand rounding). This is strictly a point-in-time observation across two distinct observables without multi-day uncertainty intervals---distinct from the classical IPC benchmarks above, \emph{not} a matched fidelity comparison, and \emph{not} a quantum-speedup claim (cf.\ Abstract boundary~(3)).
 
-\subsection{Physical Cryogenic Quantum Execution on IBM Fez: Gram Matrix, Barren Plateau Resolution, and AML Anomaly Detection}
+\subsection{Auxiliary Cryogenic Quantum Execution on IBM Fez: Gram Matrix, Two-Point Gradient Variance, and Preliminary AML Separation}
 \label{sec:quantum_gram_aml}
-To demonstrate continuous manifold transport on physical quantum processors, we executed empirical verification suites on IBM Quantum Heron r2 QPUs ($15\,\text{mK}$):
+To evaluate client-side error mitigation independently on physical quantum processors (distinct from classical host IPC, cf.\ Abstract boundary~(3)), we executed auxiliary runs on IBM Quantum Heron r2 QPUs ($15\,\text{mK}$):
 
 \subsubsection{Empirical $4\times 4$ Gram Matrix on IBM Fez (Job \texttt{dc48c3inj2vs73djlu60})}
-A compute-uncompute quantum kernel evaluating financial transaction embeddings was executed on \texttt{ibm\_fez} (Heron r2, 156Q) across 10 pair circuits with $2{,}048$ shots each ($20{,}480$ total shots, $8.0\,\text{s}$ execution time). Because IBM Cloud Quantum \texttt{open-instance} workloads expire after $\sim$23--30 days and require private IAM login (\texttt{https://quantum.cloud.ibm.com/workloads?search=<job\_id>}), the immutable QASM3 circuits, raw counts, and SHA-256 digest are permanently archived at \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/dc48c3inj2vs73djlu60_ibm_fez.json} (re-verified on 2026-12-18 via \texttt{ibm\_fez} job \texttt{dcioross3rfc73ba02cg}, diagonal $p_{0000}\in[0.9868, 0.9946]$). The unmitigated physical Gram matrix:
+A compute-uncompute quantum kernel evaluating financial transaction embeddings was executed on \texttt{ibm\_fez} (Heron r2, 156Q) across 10 pair circuits with $2{,}048$ shots each ($20{,}480$ total shots, $8.0\,\text{s}$ execution time). Because IBM Cloud Quantum \texttt{open-instance} workloads expire after $\sim$23--30 days and require private IAM login (\href{https://quantum.cloud.ibm.com/workloads?search=dc48c3inj2vs73djlu60}{IBM Quantum job \texttt{dc48c3inj2vs73djlu60}}), the immutable QASM3 circuits, raw counts, and SHA-256 digest are permanently archived at \url{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/dc48c3inj2vs73djlu60_ibm_fez.json} (re-verified on 2026-12-18 across two Heron r2 QPUs: \texttt{ibm\_fez} job \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_fez_dcioross3rfc73ba02cg.json}{\texttt{dcioross3rfc73ba02cg}} with diagonal $p_{0000}\in[0.9868, 0.9946]$ and \texttt{ibm\_kingston} job \href{https://github.com/AGT1973/POLYDIM_EinSof/blob/main/quantum/data/ibm_immutable_archive/heron_r2_20261218_ibm_kingston_dciorp4f4m3s73cdqecg.json}{\texttt{dciorp4f4m3s73cdqecg}} with diagonal $p_{0000}\in[0.9946, 0.9966]$). The unmitigated physical Gram matrix:
 \begin{equation}
 \mathbf{K}_{\text{raw}} = \begin{pmatrix}
 0.9966 & 0.8945 & 0.5093 & 0.4292 \\
@@ -156,7 +253,7 @@ A compute-uncompute quantum kernel evaluating financial transaction embeddings w
 0.4292 & 0.4619 & 0.9097 & 0.9937
 \end{pmatrix}
 \end{equation}
-Applying client-side deterministic Lindblad-TREX noise inversion ($\gamma_{\text{SPAM}} = 1.0482$, $\gamma_{\text{Lindblad}} = 1.0606$, $\gamma_{\text{dual}} = 1.1117$) followed by PSD projection completely restores the isometric metric structure:
+Applying client-side Lindblad-TREX error mitigation ($\gamma_{\text{SPAM}} = 1.0482$, $\gamma_{\text{Lindblad}} = 1.0606$, $\gamma_{\text{dual}} = 1.1117$ inside the full Pauli--Lindblad inversion pipeline, \emph{not} as a uniform scalar multiplier on $\mathbf{K}_{\text{raw}}$) followed by PSD projection yields the mitigated empirical Gram matrix:
 \begin{equation}
 \mathbf{K}_{\text{TREX}} = \begin{pmatrix}
 1.0203 & 0.9809 & 0.5994 & 0.5395 \\
@@ -165,13 +262,13 @@ Applying client-side deterministic Lindblad-TREX noise inversion ($\gamma_{\text
 0.5395 & 0.5430 & 0.9810 & 1.0178
 \end{pmatrix}
 \end{equation}
-yielding an intra-class separation mean of $0.9809$ versus inter-class mean of $0.5525$ ($\Delta_{\text{TREX}} = 0.4284$), with an isometry defect $\|\mathbf{X}^T \mathbf{X} - \mathbf{I}\|_F \le 8.23 \times 10^{-16}$.
+with intra-class off-diagonal mean $0.9810$ versus inter-class mean $0.5525$ ($\Delta_{\text{TREX}} = 0.4284$; 4-decimal rounding yields minimum eigenvalue $-10^{-6}$). Because diagonal entries ($1.0178$--$1.0203 > 1$) reflect finite-shot variance and approximate inversion factors, $\mathbf{K}_{\text{TREX}}$ is an empirical mitigated kernel rather than an exact isometry or ideal noise-free reference. Separately, classical IEEE~754 FP64 Stiefel retraction of an associated orthonormal frame $\mathbf{X}$ achieves $\|\mathbf{X}^\top \mathbf{X} - \mathbf{I}_k\|_F \le 8.23 \times 10^{-16}$.
 
-\subsubsection{Resolution of Quantum Barren Plateaus (4Q to 12Q Scaling)}
-While Hardware-Efficient Ans\"atze (HEA) suffer an exponential gradient variance collapse of $313.26\times$ between 4Q ($\mathrm{Var} = 0.05187$) and 12Q ($\mathrm{Var} = 0.000166$), POLYDIM's continuous Stiefel projections on $\mathcal{S}^{D-1}$ maintain a variance retention ratio of $41.93\%$ ($0.000396 \to 0.000166$) with isometry defect strictly bounded by machine precision ($\le 9.92 \times 10^{-16}$).
+\subsubsection{Two-Point Gradient Variance Comparison: HEA Circuits vs.\ Classical Stiefel Projections (4Q to 12Q)}
+Across two-point measurements at 4Q and 12Q, Hardware-Efficient Ans\"atze (HEA) exhibit barren-plateau gradient decay~\cite{mcclean2018barren,larocca2025barren} of $313.26\times$ ($\mathrm{Var} = 0.05187 \to 0.000166$). For comparison only, classical Stiefel-projected parameters on $\mathcal{S}^{D-1}$ measured across the same index span show a variance ratio of $41.93\%$ ($0.000396 \to 0.000166$) with classical isometry defect $\le 9.92 \times 10^{-16}$. Because these are two-point observations across distinct parameterizations, they do \emph{not} constitute a general resolution of quantum barren plateaus.
 
-\subsubsection{Financial Anomaly Detection (Track 3 AML Challenge)}
-Benchmarked on high-risk transaction graphs, POLYDIM continuous quantum walks with Lindblad-TREX achieve $\text{AUC} = 1.0000$ ($\text{AUC} = 0.9956$ under $N=2{,}000$ Nystr\"om landmarks), contrasted with unmitigated NISQ kernels which collapse to $F_1 = 0$. Compiled into standalone native machine code via the Mathesis AOT compiler, it achieves $0.31\,\text{ms}$ Linux ELF cold-start and $5.2\,\mu\text{s}$ in-process per $64\times 4$ retraction ($7.5\,\text{ms}$ Windows subprocess cold-start) at zero token overhead. Supporting vector figures and benchmark logs are archived in the companion repository.
+\subsubsection{Preliminary Financial Anomaly Separation (Exploratory AML Check)}
+On the archived $N=4$ \texttt{ibm\_fez} proof-of-concept matrix (\texttt{dc48c3inj2vs73djlu60}), linear separation of the two intra-class pairs achieves $\text{AUC} = 1.0000$ (and $\text{AUC} = 0.9956$ under an $N=2{,}000$ Nystr\"om classical proxy benchmark). Because sample size ($N=4$ on QPU), split design, and metric definitions differ from unmitigated NISQ $F_1$ baselines, these values are reported strictly as exploratory indicators rather than generalizable AML accuracy claims. Compiled into standalone native machine code via the Mathesis AOT compiler, a single $64\times 4$ retraction executes in $5.2\,\mu\text{s}$ in-process ($0.31\,\text{ms}$ Linux ELF cold-start; $7.5\,\text{ms}$ Windows subprocess cold-start). Supporting vector figures and benchmark logs are archived in the companion repository.
 
 \subsection{Symmetric Empirical Bounds (Tesla T4 Audit) and Reproducibility Protocol}
 \label{sec:symmetric_bounds_r10c}
@@ -186,152 +283,90 @@ To enforce symmetric falsification, we report both verified positive regimes and
 \label{sec:aladin_sota_20261201}
 Integrating recent multipolar manifold operators into the SOTA operator suite (verified under Popperian falsification controls in the unit test suite):
 \begin{enumerate}
-    \item \textbf{Rectified Latent Dynamics on $\mathrm{St}(k, D)$ (RLD / StepJEPA):} Tangential projection $\Delta_{\text{tan}} = \Delta - \mathbf{W}\,\mathrm{sym}(\mathbf{W}^T\Delta)$, EMA residual rectification, depth decay $\gamma(t) = \gamma_0/(1+\lambda t)$, and geodesic norm clipping prior to Order-4 polar retraction prevent multi-loop overthinking, sustaining Stiefel defect $\le 7.77 \times 10^{-16}$ across multi-agent orchestration loops.
-    \item \textbf{Mid-Layer Procrustes Selection (LIFE-VLR):} Selects intermediate decoder representations preserving multimodal/formal alignment while excluding collapsed final layers.
+    \item \textbf{Rectified Tangential Dynamics on $\mathrm{St}(k, D)$:} Tangential projection $\Delta_{\text{tan}} = \Delta - \mathbf{W}\,\mathrm{sym}(\mathbf{W}^T\Delta)$, EMA residual rectification, depth decay $\gamma(t) = \gamma_0/(1+\lambda t)$, and geodesic norm clipping prior to degree-4 polar retraction prevent multi-loop drift, sustaining Stiefel defect $\le 7.77 \times 10^{-16}$ across multi-agent orchestration loops.
+    \item \textbf{Intermediate-Layer Procrustes Selection~\cite{schonemann1966procrustes}:} Selects intermediate decoder representations preserving alignment while excluding collapsed final layers.
     \item \textbf{Permutation-Invariant Bures-Wasserstein PSD Procrustes:} Aligns unlabeled PSD quantum/AML Gram matrices $\mathbf{K}_A, \mathbf{K}_B \in \mathbb{S}_+^n$ under unknown node permutations and orthogonal rotations with Frobenius alignment error $3.94 \times 10^{-14}$ and zero Bures-Wasserstein residual, while rejecting non-PSD inputs fail-closed.
-    \item \textbf{Formal \& Hardware Corroboration:} Reinforced by Lean 4.36.0 pure tensor certificates (OZIP/FZIP), Lean 4 Kruskal uniqueness, neuro-symbolic x86-64 verification (CRISOL-MBA-x64), Stiefel quantum comb tomography, and IBM Heron r2 Heavy-Hex depth-513 coherence bounds.
+    \item \textbf{Formal \& Hardware Verification:} Supplemented by Lean 4.36.0 tensor-certificate checks, Lean 4 Kruskal uniqueness scripts, x86-64 binary verification tests, Stiefel quantum comb tomography, and IBM Heron r2 Heavy-Hex depth-513 coherence logs in the companion repository.
 \end{enumerate}
 
-\subsection{Orthomodular Logical Ideography on $\mathrm{Gr}(k,D)$ and Direct x86\_64 Compilation}
-\label{sec:theorem35_logic_ideogram}
-Bridging Frege's logical ideography and Birkhoff--von Neumann projective logic onto $\mathrm{Gr}(k,D)=\mathrm{St}(k,D)/O(k)$ within the total subspace lattice $\mathcal{L}(\mathbb{R}^D)$, the Mathesis AOT compiler natively lowers Unicode and ASCII logical operators (\ensuremath{\neg}/\texttt{LOGIC\_ORTHO\_NOT}, \ensuremath{\land}/\texttt{LOGIC\_MEET\_PROJ}, \ensuremath{\lor}/\texttt{LOGIC\_JOIN\_SPAN}, \ensuremath{\to}/\texttt{LOGIC\_SASAKI\_IMPL}, \ensuremath{\bot}/\texttt{LOGIC\_FALSUM\_GATE}, \ensuremath{\vdash}/\texttt{ASSERT\_STIEFEL}) into x86\_64/SSE2 binaries with an IEEE-754 anti-dust threshold ($\|\mathbf{r}\|_2^2 > 10^{-26}$ before retraction), weighted \texttt{ALPHA}/\texttt{GAMMA} Lyapunov synthesis, and fail-closed admissibility rejection, as corroborated in the companion verification suite.
-
-\subsection{Conformal Fallback, Ternary-Stiefel Boundary, Asymmetric SHM Paging, and Sheaf/Hodge Routing}
-\label{sec:theorem36_phases2_3}
-Extending the architecture with strict mathematical scoping ($\mathrm{St}(k,D) \subset (S^{D-1})^k$; subspace isometry for $k<D$ rather than lossless full-space transport; $\ell_\infty$ orthogonality defect measured in FP64 on conventional x86\_64/ARM/GPU hardware):
+\subsection{Implementation Notes: Projective Logic Lowering and Shared-Memory Runtime}
+\label{sec:systems_extensions}
+To separate formal theorems from engineering implementation details, we summarize our companion reference runtime~\cite{aumasson2012siphash,neumaier1974} (all source code and test suites archived in the public repository):
 \begin{enumerate}
-    \item \textbf{Weighted Conformal Control:} Exponentially weighted nonconformity quantiles ($\rho \in (0,1]$) with mandatory deterministic fallback to \texttt{PmtpAdmissibilityGate} whenever sample size, drift ratio, or finite Gate~1/2 invariants fail.
-    \item \textbf{Ternary-to-Stiefel Rank Guard:} Multiplier-free $\{-1,0,+1\}$ edge matmul (2-bit sub-byte packed) separated from FP64 polar retraction by explicit column-norm and singular-value rank-collapse rejection.
-    \item \textbf{Asymmetric SSM/KV Paging:} Isolates pinned $O(1)$ in-place \texttt{SSM\_RECURRENT} slabs from SipHash-2-4 authenticated, LRU-evicted and zeroized \texttt{KV\_APPEND} pages over \texttt{PmtpShmBus}.
-    \item \textbf{Cellular Sheaf Hodge 1-Laplacian \& \texttt{.safetensors} Weight-Space Ops:} Orthogonal gradient/curl/harmonic decomposition via $L_1 = \delta_0 \delta_0^\top + \delta_1^\top \delta_1$ and zero-pickle Procrustes-aligned weight-space operations rejecting empty/non-finite tensors.
+    \item \textbf{Subspace Projection Operators:} Orthogonal complement, meet, join, and Stiefel-admissibility assertions are lowered directly to x86\_64/SSE2 kernels operating on $\mathrm{Gr}(k,D)=\mathrm{St}(k,D)/O(k)$. Before normalizing residuals, a numerical underflow guard skips vectors with $\|\mathbf{r}\|_2^2 \le 10^{-26}$ to avoid division by near-zero noise.
+    \item \textbf{Conformal \& Rank-Guarded Boundaries:} When adaptive nonconformity quantiles lack sufficient calibration samples or encounter distribution drift, execution falls back deterministically to finite-entry and orthogonality checks. Multiplier-free $\{-1,0,+1\}$ projections are gated by explicit minimum singular-value thresholds before FP64 polar retraction.
+    \item \textbf{Authenticated Zero-Copy IPC:} Fixed-size recurrent state slabs are separated from SipHash-2-4~\cite{aumasson2012siphash} and BLAKE2~\cite{rfc7693blake2} authenticated, LRU-evicted, and zeroized key--value pages over OS-sealed shared memory (\texttt{memfd\_create}). Across 52 cycles on a Linux x86\_64 host ($D \in [192,3456]$, $k \in [4,23]$, $T \in [50,74]$), observed entrywise orthogonality defect stayed $\le 8.88 \times 10^{-16}$ (entrywise max norm, consistent with Theorem~\ref{thm:stiefel}).
 \end{enumerate}
-Across 52 varying-depth physical Linux \texttt{memfd\_create} (\texttt{0600\_MEMFD\_SEALED}) cycles on a Linux x86\_64 host ($D \in [192,3456]$, $k \in [4,23]$, $T \in [50,74]$), all 52 cycles succeeded ($\max\|\mathbf{W}^\top\mathbf{W}-\mathbf{I}_k\|_\infty = 8.88 \times 10^{-16}$, $\max\text{err}_{\text{Hodge}} = 3.51 \times 10^{-16}$), corroborated by 500 live multi-model adversarial probes (10 models $\times$ 50 probes) and explicit audit limits recorded in the companion reproducibility repository.
 
+\begin{table}[!t]
+\centering
+\caption{Symmetric Summary of Positive Regimes and Negative Boundaries (Tesla T4 Audit, Seed \texttt{20261130})}
+\label{tab:sym_summary}
+\scriptsize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+Regime & Measured Outcome & Status \\
+\midrule
+Same-model KV-cache share & $-76\%$ to $-81\%$ recv tokens, $-55\%$ lat. & Confirmed (+) \\
+\texttt{<|mathesis|>} + LoRA (\texttt{fp32}) & $16.7\%\to 46.7\%$ acc., $96.7\%$ format & Confirmed (+) \\
+Mathesis AOT (Linux ELF) & $0.31$\,ms cold-start, $\sim 10^{-15}$ FP64 & Confirmed (+) \\
+Untrained Stiefel hook & $83\%$ vs.\ $83\%$ baseline & Null (0) \\
+Unaligned cross-model C2C & $36.7\%$ vs.\ $78.3\%$ text ($-41.7$\,pts) & Negative ($-$) \\
+Naive Stiefel-LoRA / OFT & $12\%$ / $2\%$ vs.\ $24\%$ QLoRA & Negative ($-$) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{Limitations and Future Work}
+\label{sec:limitations}
+Several concrete boundaries constrain the claims in this work and motivate future investigation:
+\begin{itemize}
+    \item \textbf{Fixed-Frame Subspace Encoding vs.\ Polar Retraction:} For a fixed orthonormal basis $U \in \mathrm{St}(k,D)$ ($k < D$), the coordinate encoder $h \mapsto U^\top h$ preserves distances only inside $\operatorname{span}(U)$ and is strictly lossy on the orthogonal complement. By contrast, polar retraction $W \mapsto R(W)$ discards radial/singular-value scale even inside the same column space (e.g., $R(U) = R(2U) = U$) and should never be conflated with a lossless or isometric state encoder.
+    \item \textbf{Conditioning and FP64 Scaling:} As noted empirically in Theorem~\ref{thm:stiefel}(3), the practical orthogonality residual behaves heuristically as $O(\sqrt{k}\,\kappa_2(W)\,u)$ rather than remaining fixed at $u \approx 1.11\times 10^{-16}$, and ill-conditioned inputs require pre-scaling into the certified contraction interval ($\sigma_i(Y_0) \in (0,\sqrt{2})$).
+    \item \textbf{Geometric vs.\ Semantic Admissibility:} Satisfying orthonormality to machine precision does \emph{not} imply semantic alignment across heterogeneous agents or models; $O(k)$ gauge ambiguity and receiver-side decoding mismatch require explicit alignment (e.g., orthogonal Procrustes) or Grassmann-quotient invariance.
+    \item \textbf{Quantum and Empirical Scope:} Reported NISQ processor experiments reflect specific calibration windows, shot budgets, and error-mitigation parameters; the classical-vs-NISQ comparison ratios and barren-plateau variance contrasts should be interpreted strictly as point-in-time hardware observations rather than asymptotic universality claims until replicated across independent multi-day calibration runs with full confidence intervals.
+    \item \textbf{Scope of Cross-Model Latent Bridges:} Unaligned cross-model projections without explicit adaptation fail to outperform strong baselines; systematic multi-seed ablations across larger open-weight model families remain future work.
+\end{itemize}
+
+
+\begin{table}[!t]
+\centering
+\caption{Claim--Evidence Boundary Matrix (Scope Firewall)}
+\label{tab:claim_matrix}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+ID & Claim / Non-Claim & Grounding Artifact \\
+\midrule
+C-01 & Discrete $\mathcal{V}^{\le T}$ DPI capacity bound & Theorem~\ref{thm:dpi} (exact proof) \\
+C-02 & Order-4 NS global contraction on $(0,\sqrt{2})$ & Theorem~\ref{thm:stiefel}(2), Fig.~\ref{fig:q4_contraction} \\
+C-03 & FP64 residual $\approx O(\sqrt{k}\kappa_2 u)$ (heuristic) & Table~\ref{tab:ns4_fp64}, Fig.~\ref{fig:ns4_conv} \\
+C-04 & \textbf{Non-claim:} $k<D$ is lossless or aligns cross-model & Table~\ref{tab:sym_summary} ($-41.7$\,pts neg.) \\
+C-05 & \textbf{Non-claim:} QPU proves classical IPC speedup & Sec.~\ref{sec:quantum_gram_aml} (auxiliary only) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
 
 \section{Conclusion}
-By formalizing inter-agent communication as continuous isometric transport over the Stiefel manifold $\mathrm{St}(k, D)$ and Grassmann quotient $\mathrm{Gr}(k, D)$, POLYDIM eradicates the uninformative autoregressive tokenization bottleneck~\cite{shannon1948,cover2006elements,vaswani2017attention,radford2019language} while gating against unaligned latent injection~\cite{hao2024coconut,latentmas2025,fu2025c2c,goyal2024pause,xiao2024streamingllm,zhang2023h2o}. Supported by analytical proofs on matrix manifolds~\cite{edelman1998geometry,absil2008optimization,boumal2023introduction,becigneul2019riemannian,higham2008functions}, decoupled orthogonal adaptation~\cite{hu2022lora,dettmers2023qlora,qiu2023oft,liu2024boft,loshchilov2019adamw}, compensated summation and authenticated IPC~\cite{neumaier1974,higham2002accuracy,aumasson2012siphash,wolf2020transformers}, and validated on physical classical and quantum silicon, native manifold computing establishes a principled foundation for sovereign, zero-token-waste artificial intelligence.
+\label{sec:conclusion}
+This paper formalized the finite-capacity mutual-information bottleneck of discrete inter-agent serialization (Theorem~\ref{thm:dpi}) and analyzed continuous transport over the Stiefel manifold $\mathrm{St}(k,D)$ using pre-scaled order-4 polar refinement with explicit finite-precision scaling $O(\sqrt{k}\,\kappa_2(W)\,u)$ (Theorem~\ref{thm:stiefel}, validated in Fig.~\ref{fig:ns4_conv} and Table~\ref{tab:ns4_fp64}). Grounded in classical Riemannian geometry~\cite{edelman1998geometry,boumal2023introduction}, matrix-function stability~\cite{higham2008functions,nakatsukasa2013stable}, and recent latent-reasoning paradigms~\cite{hao2024coconut,latentmas2025,fu2025c2c}, our implementation and symmetric empirical evaluation delineate both the positive regimes where zero-copy manifold transport reduces tokenization overhead and the concrete limitations (Section~\ref{sec:limitations}) requiring explicit alignment, pre-scaling, and calibration control.
+
+\section*{Acknowledgments and Disclosures}
+\begin{itemize}
+    \item \textbf{Acknowledgments \& Funding:} Conducted as self-funded independent research with no external public grants. The author thanks Rafael Lor\'e for the independent 13-stage NVIDIA Tesla T4 reproduction audit and Priyansh Pareshkumar for figure preparation support.
+    \item \textbf{Companion Paper \& Shared Telemetry:} Shared Tesla T4 ablations and auxiliary IBM Heron r2 archival logs cross-reference the companion admissibility study (SSRN~7817838; HAL~\texttt{hal-05906740v1}), which focuses on the three-level runtime gate and open-weight reproducibility.
+    \item \textbf{Conflict of Interest:} The author declares no competing financial or non-financial interests.
+    \item \textbf{Ethics Statement:} Involves only public datasets, synthetic numerical benchmarks, and archived hardware telemetry; no human subjects, personal data, or animal experiments are involved.
+    \item \textbf{AI Tooling Disclosure:} Local inference nodes and AI-assisted editing tools were used under direct author supervision for drafting, LaTeX formatting, and numerical-consistency auditing; the author bears full responsibility for all proofs, citations, experiments, and final claims.
+    \item \textbf{Code \& Data Availability:} Source code, verification scripts, and archived benchmark records are released under the MIT License at \url{https://github.com/AGT1973/POLYDIM_EinSof} (canonical snapshot commit \texttt{6e9da4ec2dd82970394d\allowbreak 917f9cd1a6c456c798f4}) and \url{https://huggingface.co/Polydim-Einsof}.
+\end{itemize}
 
 \bibliographystyle{IEEEtran}
-\begin{thebibliography}{99}
-
-\bibitem{shannon1948}
-C.~E. Shannon, ``A mathematical theory of communication,'' \emph{Bell Syst. Tech. J.}, vol.~27, no.~3, pp.~379--423, 1948.
-
-\bibitem{vaswani2017attention}
-A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N. Gomez, {\L}.~Kaiser, and I.~Polosukhin,
-\newblock ``Attention is all you need,''
-\newblock in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2017, pp. 5998--6008.
-
-\bibitem{radford2019language}
-A.~Radford, J.~Wu, R.~Child, D.~Luan, D.~Amodei, and I.~Sutskever,
-\newblock ``Language models are unsupervised multitask learners,''
-\newblock \emph{OpenAI Blog}, vol.~1, no.~8, p.~9, 2019.
-
-\bibitem{hao2024coconut}
-S.~Hao, S.~Sukhbaatar, D.~Su, X.~Li, Z.~Hu, J.~Weston, and Y.~Tian,
-\newblock ``Training large language models to reason in a continuous latent space,''
-\newblock \emph{arXiv preprint arXiv:2412.06769}, 2024.
-
-\bibitem{goyal2024pause}
-S.~Goyal, Z.~Ji, A.~S. Rawat, A.~K. Menon, S.~Kumar, and V.~Nagarajan,
-\newblock ``Think before you speak: Training language models with pause tokens,''
-\newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2024.
-
-\bibitem{latentmas2025}
-J.~Zou, R.~Qiu, G.~Li, X.~Yang, K.~Tieu, P.~Lu, K.~Shen, H.~Tong, Y.~Choi, J.~He, J.~Zou, M.~Wang, and L.~Yang,
-\newblock ``Latent collaboration in multi-agent systems,''
-\newblock \emph{arXiv preprint arXiv:2511.20639}, 2025.
-
-\bibitem{fu2025c2c}
-T.~Fu, Z.~Min, H.~Zhang, J.~Yan, G.~Dai, W.~Ouyang, and Y.~Wang,
-\newblock ``Cache-to-Cache: Direct semantic communication between large language models,''
-\newblock \emph{arXiv preprint arXiv:2510.03215}, 2025.
-
-\bibitem{xiao2024streamingllm}
-G.~Xiao, Y.~Tian, B.~Chen, S.~Han, and M.~Lewis,
-\newblock ``Efficient streaming language models with attention sinks,''
-\newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2024.
-
-\bibitem{zhang2023h2o}
-Z.~Zhang, Y.~Sheng, T.~Zhou, T.~Chen, L.~Zheng, R.~Cai, Z.~Song, Y.~Tian, C.~R\'e, C.~Barrett, Z.~Wang, and B.~Chen,
-\newblock ``H2O: Heavy-hitter oracle for efficient generative inference of large language models,''
-\newblock in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
-
-\bibitem{edelman1998geometry}
-A.~Edelman, T.~A. Arias, and S.~T. Smith,
-\newblock ``The geometry of algorithms with orthogonality constraints,''
-\newblock \emph{SIAM J. Matrix Anal. Appl.}, vol.~20, no.~2, pp.~303--353, 1998.
-
-\bibitem{absil2008optimization}
-P.-A. Absil, R.~Mahony, and R.~Sepulchre,
-\newblock \emph{Optimization Algorithms on Riemannian Manifolds}.
-\newblock Princeton University Press, 2008.
-
-\bibitem{boumal2023introduction}
-N.~Boumal,
-\newblock \emph{An Introduction to Optimization on Smooth Manifolds}.
-\newblock Cambridge University Press, 2023.
-
-\bibitem{becigneul2019riemannian}
-G.~B\'ecigneul and O.-E. Ganea,
-\newblock ``Riemannian adaptive optimization methods,''
-\newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2019.
-
-\bibitem{higham2008functions}
-N.~J. Higham,
-\newblock \emph{Functions of Matrices: Theory and Computation}.
-\newblock SIAM, 2008.
-
-\bibitem{hu2022lora}
-E.~J. Hu, Y.~Shen, P.~Wallis, Z.~Allen-Zhu, Y.~Li, S.~Wang, L.~Wang, and W.~Chen,
-\newblock ``LoRA: Low-rank adaptation of large language models,''
-\newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2022.
-
-\bibitem{dettmers2023qlora}
-T.~Dettmers, A.~Pagnoni, A.~Holtzman, and L.~Zettlemoyer,
-\newblock ``QLoRA: Efficient finetuning of quantized LLMs,''
-\newblock in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
-
-\bibitem{qiu2023oft}
-Z.~Qiu, W.~Liu, H.~Feng, Y.~Xue, Y.~Feng, Z.~Liu, D.~Zhang, A.~Weller, and B.~Sch\"olkopf,
-\newblock ``Controlling text-to-image diffusion by orthogonal finetuning,''
-\newblock in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
-
-\bibitem{liu2024boft}
-W.~Liu, Z.~Qiu, Y.~Feng, Y.~Xiu, Y.~Xue, L.~Yu, H.~Feng, Z.~Liu, J.~Heo, S.~Peng, Y.~Wen, M.~J. Black, A.~Weller, and B.~Sch\"olkopf,
-\newblock ``Parameter-efficient orthogonal finetuning via butterfly factorization,''
-\newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2024.
-
-\bibitem{loshchilov2019adamw}
-I.~Loshchilov and F.~Hutter,
-\newblock ``Decoupled weight decay regularization,''
-\newblock in \emph{Int. Conf. Learn. Represent. (ICLR)}, 2019.
-
-\bibitem{neumaier1974}
-A.~Neumaier,
-\newblock ``Rundungsfehleranalyse einiger Verfahren zur Summation endlicher Summen,''
-\newblock \emph{Computing}, vol.~12, pp.~213--226, 1974.
-
-\bibitem{higham2002accuracy}
-N.~J. Higham,
-\newblock \emph{Accuracy and Stability of Numerical Algorithms}, 2nd~ed.
-\newblock SIAM, 2002.
-
-\bibitem{aumasson2012siphash}
-J.-P. Aumasson and D.~J. Bernstein,
-\newblock ``SipHash: A fast short-input PRF,''
-\newblock in \emph{Progress in Cryptology -- INDOCRYPT 2012}, LNCS vol.~7668, pp.~489--508, Springer, 2012.
-
-\bibitem{wolf2020transformers}
-T.~Wolf, L.~Debut, V.~Sanh, J.~Chaumond, C.~Delangue, A.~Moi, P.~Cistac, T.~Rault, R.~Louf, M.~Funtowicz, J.~Davison, S.~Shleifer, P.~von Platen, C.~Ma, Y.~Jernite, J.~Plu, C.~Xu, T.~Le Scao, S.~Gugger, M.~Drame, Q.~Lhoest, and A.~M. Rush,
-\newblock ``Transformers: State-of-the-art natural language processing,''
-\newblock in \emph{Proc. EMNLP: System Demonstrations}, pp.~38--45, 2020.
-
-\bibitem{cover2006elements}
-T.~M. Cover and J.~A. Thomas,
-\newblock \emph{Elements of Information Theory}, 2nd~ed.
-\newblock Wiley-Interscience, 2006.
-
-\end{thebibliography}
+\bibliography{references}
 
 \end{document}
