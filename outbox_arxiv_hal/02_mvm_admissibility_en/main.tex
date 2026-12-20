@@ -144,7 +144,7 @@ Given a transmitted matrix $X \in \mathbb{R}^{D \times k}$, a polar/QR retractio
 {\small\begin{align}
 \mathrm{Gate~1}(X) &\iff X \in \mathbb{R}^{D \times k} \text{ has valid header/shape } (D,k), \nonumber\\
 &\quad\ \text{exact FP64 dtype, and finite entries (no NaN/Inf)}, \label{eq:gate1}\\
-\mathrm{Gate~2}(X) &\iff \sigma_k(X) > \tau_{\mathrm{rank}} \;\land\; \|R(X)^\top R(X) - I_k\|_{\max} \le \varepsilon_{\mathrm{St}}, \label{eq:gate2}\\
+\mathrm{Gate~2}(X) &\iff \sigma_k(X) > \tau_{\mathrm{rank}} \;(0 < \tau_{\mathrm{rank}} < 1) \;\land\; \|R(X)^\top R(X) - I_k\|_{\max} \le \varepsilon_{\mathrm{St}}, \label{eq:gate2}\\
 \mathrm{Gate~3}(X, f_r) &\iff d_{\mathcal{Y}}\!\left(f_r(R(X)),\, y_{\mathrm{intended}}\right) \le \varepsilon_{\mathrm{sem}}. \label{eq:gate3}
 \end{align}}
 \end{definition}
@@ -152,7 +152,7 @@ Because $y_{\mathrm{intended}}$ is not generally available before ingestion, \eq
 
 \begin{theorem}[Non-Implication of Gate~3 from Gates~1 and~2]
 \label{thm:non_implication}
-For any integers $1 \le k \le D$ with $D \ge 2$, any rank threshold $\tau_{\mathrm{rank}} < 1$, any $\varepsilon_{\mathrm{St}} > 0$, and any $\varepsilon_{\mathrm{sem}} \in (0, 1)$, there exist an intended frame $X_0 \in \mathrm{St}(k,D)$, a finite transmitted matrix $X \in \mathbb{R}^{D\times k}$, a receiver decoder $f_r: \mathrm{St}(k,D) \to \{0,1\}$ (under $d_{\mathcal{Y}}(a,b)=|a-b|$), and $y_{\mathrm{intended}} = f_r(X_0)$ such that
+For any integers $1 \le k \le D$ with $D \ge 2$, any positive rank threshold $0 < \tau_{\mathrm{rank}} < 1$, any $\varepsilon_{\mathrm{St}} > 0$, and any $\varepsilon_{\mathrm{sem}} \in (0, 1)$, there exist an intended frame $X_0 \in \mathrm{St}(k,D)$, a finite transmitted matrix $X \in \mathbb{R}^{D\times k}$, a receiver decoder $f_r: \mathrm{St}(k,D) \to \{0,1\}$ (under $d_{\mathcal{Y}}(a,b)=|a-b|$), and $y_{\mathrm{intended}} = f_r(X_0)$ such that
 \[
 \mathrm{Gate~1}(X) \land \mathrm{Gate~2}(X) \quad \text{holds true, whereas} \quad \mathrm{Gate~3}(X, f_r) \quad \text{is false.}
 \]
@@ -163,7 +163,7 @@ That is, $\mathrm{Gate~1} \land \mathrm{Gate~2} \not\Rightarrow \mathrm{Gate~3}$
 Let $e_1, \dots, e_k \in \mathbb{R}^D$ denote the first $k$ canonical basis vectors (well-defined since $1 \le k \le D$). Set the intended orthonormal frame to $X_0 = [e_1, \dots, e_k] \in \mathrm{St}(k,D)$, define the threshold decoder $f_r(U) = \mathbb{I}[U_{1,1} \ge 0] \in \{0,1\}$, and note $y_{\mathrm{intended}} = f_r(X_0) = \mathbb{I}[1 \ge 0] = 1$. Let $Q = -I_k \in O(k)$ act on the right, producing the gauge-equivalent frame $X = X_0 Q = -X_0 \in \mathrm{St}(k,D)$.
 \begin{enumerate}
     \item $X$ has shape $(D,k)$, exact finite FP64 entries in $\{-1,0\}$, and valid header metadata, so $\mathrm{Gate~1}(X)$ holds.
-    \item All singular values of $X$ equal $1 > \tau_{\mathrm{rank}}$ (for any $\tau_{\mathrm{rank}} < 1$), its polar factor is $R(X) = X$, and $\|R(X)^\top R(X) - I_k\|_{\max} = \|(-X_0)^\top(-X_0) - I_k\|_{\max} = \|I_k - I_k\|_{\max} = 0 \le \varepsilon_{\mathrm{St}}$; hence $\mathrm{Gate~2}(X)$ holds exactly.
+    \item All singular values of $X$ equal $1 > \tau_{\mathrm{rank}}$ (for any $0 < \tau_{\mathrm{rank}} < 1$), its polar factor is $R(X) = X$, and $\|R(X)^\top R(X) - I_k\|_{\max} = \|(-X_0)^\top(-X_0) - I_k\|_{\max} = \|I_k - I_k\|_{\max} = 0 \le \varepsilon_{\mathrm{St}}$; hence $\mathrm{Gate~2}(X)$ holds exactly.
     \item Evaluating the decoder gives $f_r(R(X)) = \mathbb{I}[-1 \ge 0] = 0 \ne y_{\mathrm{intended}}$, so $d_{\mathcal{Y}}(f_r(R(X)), y_{\mathrm{intended}}) = 1 > \varepsilon_{\mathrm{sem}}$ and $\mathrm{Gate~3}$ fails.
 \end{enumerate}
 This separates syntactic/geometric admissibility from semantic alignment whenever $f_r$ is not $O(k)$-invariant.
@@ -188,7 +188,7 @@ For any $U_A, U_B \in \mathrm{St}(k,D)$:
     d_{\mathrm{Gr}}(U_A, U_B) = \sqrt{k - \sum_{i=1}^k \sigma_i(U_A^\top U_B)^2} = \frac{1}{\sqrt{2}}\|U_A U_A^\top - U_B U_B^\top\|_F,
     \]
     satisfies $d_{\mathrm{Gr}}(U_A Q_A, U_B Q_B) = d_{\mathrm{Gr}}(U_A, U_B)$ for all $Q_A, Q_B \in O(k)$.
-    \item \textbf{\texttt{basis\_fixed} mode:} Fixing column ordering together with the sign-canonicalization map $\phi(U)_j = \mathrm{sgn}(U_{i^*(j), j}) U_j$ for each column $j \in \{1,\dots,k\}$ (where $i^*(j) = \arg\max_i |U_{ij}|$ with smallest-index tie breaking) uniquely eliminates ambiguity from the sign-flip subgroup $\{\pm 1\}^k \subset O(k)$.
+    \item \textbf{\texttt{basis\_fixed} mode:} Under a fixed column ordering, the column-wise sign-canonicalization map $\phi(U)_j = \mathrm{sgn}(U_{i^*(j), j}) U_j$ for $j \in \{1,\dots,k\}$ (where $i^*(j) = \arg\max_i |U_{ij}|$ with smallest-index tie breaking) uniquely eliminates discrete sign-flip ambiguity $\{\pm 1\}^k \subset O(k)$ (noting that column permutations $S_k$, continuous $O(k)$ rotations, and perturbations across tie hyperplanes $|U_{ij}| = |U_{i'j}|$ require \texttt{grassmann\_quotient} mode).
 \end{enumerate}
 \end{proposition}
 

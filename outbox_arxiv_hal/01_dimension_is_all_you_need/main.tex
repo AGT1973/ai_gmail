@@ -119,7 +119,7 @@ Let $I(\cdot ; \cdot)$ denote Shannon mutual information in bits~\cite{shannon19
 \label{eq:dpi_bound}
 I(X; Z_0^{(B)}) \le I(X; \mathbf{s}) \le \min\{I(X; Z_L^{(A)}),\, T \log_2 |\mathcal{V}|\}.
 \end{equation}
-Consequently, strict information loss $I(X; Z_0^{(B)}) < I(X; Z_L^{(A)})$ is guaranteed whenever the \emph{task-relevant mutual information} exceeds channel capacity, i.e., $I(X; Z_L^{(A)}) > T \log_2 |\mathcal{V}|$ (for example, when $Z_L^{(A)}$ carries more than $T \log_2 |\mathcal{V}|$ bits of intent about $X$ under a given quantization fidelity).
+Consequently, assuming no receiver side channel from $X$ to $Z_0^{(B)}$ bypasses $\mathbf{s}$, strict mutual-information loss $I(X; Z_0^{(B)}) < I(X; Z_L^{(A)})$ is guaranteed whenever the source-to-latent mutual information exceeds the discrete symbol budget, i.e., $I(X; Z_L^{(A)}) > T \log_2 |\mathcal{V}|$ (for example, when $Z_L^{(A)}$ carries more than $T \log_2 |\mathcal{V}|$ bits of information about $X$ under a given quantization fidelity).
 \end{theorem}
 
 \begin{proof}
@@ -160,8 +160,8 @@ Let $W \in \mathbb{R}^{D \times k}$ ($1 \le k \le D$) have full column rank, wit
     \label{eq:ns4_iter}
     Y_{t+1} = Y_t \left(I_k - \frac{1}{2} E_t + \frac{3}{8} E_t^2 - \frac{5}{16} E_t^3 + \frac{35}{128} E_t^4\right)
     \end{equation}
-    converges locally with order $5$ ($\|E_{t+1}\|_2 = O(\|E_t\|_2^5)$) to $R(W)$ as $t \to \infty$, with iteration count growing with $\kappa_2(W)$~\cite{higham2008functions}.
-    \item \textbf{Empirical finite-precision scaling (heuristic, non-universal):} Under IEEE~754 double-precision arithmetic (unit roundoff $u = 2^{-53} \approx 1.11 \times 10^{-16}$), the computed factor $\widehat{R}(W)$ cannot satisfy a $k$-independent bound $\le u$. Its residual depends on $k$, $D$, $\kappa_2(W)$, summation order, and stopping criteria; for well-conditioned, pre-scaled inputs iterated to stagnation, measured residuals are heuristically bounded by
+    converges globally over $\|E_0\|_2 < 1$ to $R(W)$ as $t \to \infty$ with strict quintic contraction ($\|E_{t+1}\|_2 \le \|E_t\|_2^5 < \|E_t\|_2$) and local asymptotic order $5$ ($\|E_{t+1}\|_2 = \frac{63}{128}\|E_t\|_2^5 + O(\|E_t\|_2^6)$), with iteration count determined by the scaled minimal singular value $\sigma_k(W)/\alpha$ and stopping tolerance~\cite{higham2008functions}.
+    \item \textbf{Empirical finite-precision scaling (heuristic, non-universal):} Under IEEE~754 double-precision arithmetic (unit roundoff $u = 2^{-53} \approx 1.11 \times 10^{-16}$), for generic non-trivial frames the computed factor $\widehat{R}(W)$ does not satisfy a $k$-independent uniform bound $\le u$ (though exact coordinate frames can attain zero residual). Its residual depends on $k$, $D$, $\kappa_2(W)$, summation order, and stopping criteria; for well-conditioned, pre-scaled inputs iterated to stagnation, measured residuals are heuristically bounded by
     \begin{equation}
     \label{eq:fp64_bound}
     \bigl\|\widehat{R}(W)^\top \widehat{R}(W) - I_k\bigr\|_F \lesssim O\!\bigl(\sqrt{k}\,\kappa_2(W)\,u\bigr)
