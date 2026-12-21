@@ -104,6 +104,15 @@ PROFILES = [
         "display_name": "Cursos Mithril",
         "role": "Cursos Mithril",
     },
+    {
+        "alias": "codegeist_owner",
+        "priority": 9,
+        "email": "polidim.ai.einsof@gmail.com",
+        "browser": "Chrome",
+        "profile_dir": "Profile 73",
+        "display_name": "polydim.cla.01",
+        "role": "Owner de Devpost Codegeist 2026 (submission 1351236)",
+    },
 ]
 
 
