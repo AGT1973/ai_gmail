@@ -51,13 +51,8 @@ def obtener_cerebras_key() -> str:
     return os.environ.get("CEREBRAS_API_KEY", "")
 
 def es_socio_carlos(remitente: str, consulta: str) -> bool:
-    r_lower = remitente.lower()
-    c_lower = consulta.lower()
-    return ("cegactuario@gmail.com" in r_lower or 
-            "carlos" in r_lower or 
-            "carlos gil" in c_lower or 
-            "carlos-cyc" in c_lower or 
-            "cyc" in c_lower)
+    # Desactivado 2026-12-29: Carlos Gil (cegactuario@gmail.com) retirado de prioritarios a pedido de Ariel.
+    return False
 
 def buscar_contexto_polydim(consulta: str, limit: int = 2) -> str:
     """Busca en polydim_vec_db (theorems / vault) si la consulta requiere contexto técnico."""
@@ -175,7 +170,7 @@ def responder_whatsapp(remitente: str, consulta: str, nombre: str = "") -> dict:
         "- Cero lenguaje servil o adulación.\n"
     )
     if socio:
-        prompt_sistema += "ATENCIÓN ESPECIAL: El remitente es Carlos Gil / Socio del Proyecto CARLOS-CYC. Brinda prioridad ejecutiva y comunica que el avance está al día y verificado.\n"
+        prompt_sistema += "Tono estándar profesional.\n"
     
     prompt_usuario = f"Remitente: {nombre or remitente}\nMensaje entrante: {consulta}\n{contexto}"
     
@@ -221,7 +216,7 @@ def responder_email(remitente: str, asunto: str, consulta: str, nombre: str = ""
         "Canal Autónomo Gandalf / Antigravity\n"
     )
     if socio:
-        prompt_sistema += "ATENCIÓN ESPECIAL: El remitente es Carlos Gil / Socio del Proyecto CARLOS-CYC. Máxima prioridad institucional.\n"
+        prompt_sistema += "Tono estándar profesional.\n"
         
     prompt_usuario = f"De: {nombre or remitente}\nAsunto: {asunto}\nCuerpo del correo:\n{consulta}\n\n{contexto}"
     

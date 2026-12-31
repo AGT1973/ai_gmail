@@ -87,6 +87,13 @@ def main():
         print(json.dumps(receipt, indent=2))
         return 0
 
+    # BULK_GMAIL_DISABLED_20261229 (email_deliverability_and_warmup.md §4):
+    # Bulk campaigns are strictly Substack-only; never dispatch @sota.scout or mass Gmail lists.
+    msg = "[BULK_GMAIL_DISABLED] Mass Gmail dispatch disabled per email_deliverability_and_warmup.md §4 (use Substack; exclude @sota.scout/pending_*)."
+    print(msg)
+    RECEIPT_PATH.write_text(json.dumps({"mode": "BULK_GMAIL_DISABLED", "timestamp": now_iso, "ready_recipients": len(recs), "message": msg}, indent=2), encoding="utf-8")
+    return 0
+
     # DATE_GUARD_20261226: prevent accidental premature send before Saturday 2026-12-26
     today_local = datetime.now().astimezone().strftime("%Y-%m-%d")
     if today_local != "2026-12-26":
@@ -96,8 +103,20 @@ def main():
         return 0
 
     svc = load_gmail_service()
+    progress_path = pathlib.Path(r"E:\email_AGY\scratch\v9_sent_progress.jsonl")
+    already_sent = set()
+    if progress_path.exists():
+        for line in progress_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    already_sent.add(json.loads(line)["to"].strip().lower())
+                except Exception:
+                    pass
+    pending_recs = [r for r in recs if r["email"].strip().lower() not in already_sent]
+    print(f"[RESUME] total={len(recs)}, already_sent={len(already_sent)}, remaining={len(pending_recs)}", flush=True)
+
     sent = []
-    for i, r in enumerate(recs):
+    for i, r in enumerate(pending_recs):
         tpl = camp["templates"][r["lang"]]
         msg = EmailMessage()
         msg["From"] = camp["sender_email"]
@@ -107,9 +126,12 @@ def main():
         msg.set_content(tpl["body_text"].format(name=r["name"] or "Colleague"))
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
         res = svc.users().messages().send(userId="me", body={"raw": raw}).execute()
-        sent.append({"to": r["email"], "lang": r["lang"], "gmail_id": res.get("id")})
-        print(f"[{i+1}/{len(recs)}] SENT {r['email']} id={res.get('id')}")
-        if i + 1 < len(recs):
+        entry = {"to": r["email"], "lang": r["lang"], "gmail_id": res.get("id"), "ts": datetime.now().astimezone().isoformat()}
+        sent.append(entry)
+        with progress_path.open("a", encoding="utf-8") as pf:
+            pf.write(json.dumps(entry) + "\n")
+        print(f"[{i+1}/{len(pending_recs)}] SENT {r['email']} id={res.get('id')}", flush=True)
+        if i + 1 < len(pending_recs):
             human_jitter_sleep(*camp["jitter_sec_range"])
 
     receipt = {"mode": "LIVE_SENT", "timestamp": now_iso, "sent_count": len(sent), "sent": sent}

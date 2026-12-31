@@ -16,7 +16,7 @@
 | **Motor Primario Silicio** | Cerebras CS-3 WSE (`gpt-oss-120b`, <600ms) | Cerebras CS-3 WSE (`gpt-oss-120b`, <800ms) |
 | **Base de Conocimiento** | `polydim_vec_db.curso_agentes_2026_chunks` | `polydim_vec_db.polydim_theorems` + `active_vault` |
 | **Tabla Auditoría PostgreSQL** | `polydim_active_db.clases_mensajeria_log` | `polydim_active_db.polydim_mensajeria_log` |
-| **Trato a Carlos Gil (CARLOS-CYC)** | No aplica (ámbito exclusivo de laboratorio) | **MÁXIMA PRIORIDAD EJECUTIVA** (Regla 4.1) |
+| **Trato a Carlos Gil (CARLOS-CYC)** | No aplica (ámbito exclusivo de laboratorio) | Estándar (retirado de prioritarios 2026-12-29) |
 | **Estilo WhatsApp** | Pedagógico, cercano, práctico, $\le 80$ palabras | Ejecutivo, técnico, sobrio, $\le 80$ palabras |
 | **Firma Obligatoria Email** | *Docente investigador independiente Garcia Traba, Ariel H* | *Laboratorio Soberano POLYDIM-EINSOF / Director: Prof. Ariel H. Garcia Traba* |
 
